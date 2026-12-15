@@ -83,9 +83,28 @@
     return `${base}?${params.toString()}`;
   }
 
+  function isUntouchedEmptyState(st) {
+    if (!st || !st.players) return true;
+    if ((st.matches || []).length > 0 || (st.feed || []).length > 0) return false;
+    return Object.values(st.players).every(
+      (p) =>
+        p &&
+        (p.pokemon || []).length === 0 &&
+        (p.badges || []).length === 0 &&
+        !p.lastSyncAt
+    );
+  }
+
   function mergeStates(local, remote) {
     if (!remote || !remote.players) return local;
     if (!local || !local.players) return remote;
+    if (local.isDemo) return local;
+    if (remote.isDemo) return local;
+
+    // A fresh device (e.g. phone) with an empty unsynced shell must ALWAYS accept live remote data
+    if (isUntouchedEmptyState(local) && !isUntouchedEmptyState(remote)) {
+      return remote;
+    }
 
     // If one side did a full reset more recently, honor the reset epoch
     const localReset = local.resetEpoch || 0;
@@ -218,6 +237,10 @@
 
   async function pushAndMerge(currentState) {
     saveLocalState(currentState);
+    if (currentState && currentState.isDemo) {
+      emitStatus("local", "Vista Demo (sin subir)");
+      return currentState;
+    }
     const cfg = loadCloudConfig();
     if (!cfg.enabled || !cfg.url || !cfg.anonKey) {
       emitStatus("local", "Modo Local");
@@ -229,8 +252,11 @@
     emitStatus("syncing", "Sincronizando...");
     try {
       const remote = await fetchRemoteRoom(cfg);
+      // Never push an empty untouched shell over an existing remote room
       const merged = remote ? mergeStates(currentState, remote) : currentState;
-      await upsertRemoteRoom(cfg, merged);
+      if (!isUntouchedEmptyState(merged)) {
+        await upsertRemoteRoom(cfg, merged);
+      }
       saveLocalState(merged);
       emitStatus("online", `En Vivo · ${cfg.roomId}`);
       isSyncing = false;

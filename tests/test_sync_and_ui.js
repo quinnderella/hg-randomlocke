@@ -87,7 +87,25 @@ assert.strictEqual(merged.players.charlie.pokemon.length, 1, "Charlie edit prese
 assert.strictEqual(merged.players.kaqui.pokemon.length, 1, "Kaqui edit preserved");
 assert.strictEqual(merged.matches.length, 1, "PvP match preserved");
 assert.strictEqual(merged.feed.length, 2, "Both feed events preserved");
-console.log("3. Conflict-free 4-player state merge test PASSED.");
+
+// 3b. Regression test: brand-new device (phone) opening later with newer empty local timestamps MUST receive remote Pokemon
+const freshPhone = {
+  resetEpoch: 9999999,
+  settingsUpdatedAt: 9999999,
+  settings: { maxLives: 15 },
+  players: {
+    charlie: { id: "charlie", name: "Charlie", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 9999999 },
+    kaqui: { id: "kaqui", name: "Kaqui", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 9999999 },
+    berzek: { id: "berzek", name: "Berzek", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 9999999 },
+    koke: { id: "koke", name: "Koke", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 9999999 },
+  },
+  matches: [],
+  feed: [],
+  deletedIds: [],
+};
+const phoneMerged = global.window.HG_SYNC.mergeStates(freshPhone, kaquiRemote);
+assert.strictEqual(phoneMerged.players.kaqui.pokemon.length, 1, "Fresh phone must pull live Supabase Pokemon even with newer local clock");
+console.log("3. Conflict-free 4-player + fresh-device state merge test PASSED.");
 
 // 4. Test Gen 4 Type Chart accuracy (HGSS rules: 17 types, Steel resists Ghost/Dark)
 require(path.join(rootDir, "js/types-data.js"));

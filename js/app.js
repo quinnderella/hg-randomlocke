@@ -67,18 +67,17 @@
   }
 
   function createDefaultState() {
-    const now = Date.now();
     return {
       version: 2,
       isDemo: false,
-      resetEpoch: now,
-      settingsUpdatedAt: now,
+      resetEpoch: 0,
+      settingsUpdatedAt: 0,
       settings: { maxLives: 15 },
       players: {
-        charlie: { id: "charlie", name: "Charlie", avatar: "ethan", accent: "#f5b942", badges: [], pokemon: [], lastSyncAt: null, updatedAt: now },
-        kaqui: { id: "kaqui", name: "Kaqui", avatar: "silver", accent: "#38bdf8", badges: [], pokemon: [], lastSyncAt: null, updatedAt: now },
-        berzek: { id: "berzek", name: "Berzek", avatar: "lance", accent: "#f43f5e", badges: [], pokemon: [], lastSyncAt: null, updatedAt: now },
-        koke: { id: "koke", name: "Koke", avatar: "morty", accent: "#34d399", badges: [], pokemon: [], lastSyncAt: null, updatedAt: now },
+        charlie: { id: "charlie", name: "Charlie", avatar: "ethan", accent: "#f5b942", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 0 },
+        kaqui: { id: "kaqui", name: "Kaqui", avatar: "silver", accent: "#38bdf8", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 0 },
+        berzek: { id: "berzek", name: "Berzek", avatar: "lance", accent: "#f43f5e", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 0 },
+        koke: { id: "koke", name: "Koke", avatar: "morty", accent: "#34d399", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 0 },
       },
       matches: [],
       feed: [],
