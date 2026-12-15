@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HeartGold Randomlocke · En Vivo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23f5b942' stroke='%23111827' stroke-width='4'/%3E%3Cpath d='M3 32h58' stroke='%23111827' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23fff' stroke='%23111827' stroke-width='5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">Saltar al contenido principal</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9.5" stroke="#0b0f19" stroke-width="2.2" fill="rgba(255,255,255,0.22)"/>
+            <path d="M2.5 12h19" stroke="#0b0f19" stroke-width="2.2"/>
+            <circle cx="12" cy="12" r="3.3" fill="#fff" stroke="#0b0f19" stroke-width="2.2"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">
+            HeartGold Randomlocke
+            <span class="brand-tag">15 Vidas</span>
+          </h1>
+          <p class="brand-sub">Charlie · Kaqui · Berzek · Koke</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Vistas del tablero">
+        <button type="button" class="nav-tab active" data-tab="overview" aria-current="page">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="3" width="20" height="14" rx="2"/>
+            <path d="M8 21h8M12 17v4"/>
+          </svg>
+          <span>En Vivo</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="map">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+            <line x1="9" y1="3" x2="9" y2="18"/>
+            <line x1="15" y1="6" x2="15" y2="21"/>
+          </svg>
+          <span>Mapa</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="gyms">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+          <span>Gimnasios</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="types">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="14" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+          </svg>
+          <span>Tipos</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="pvp">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/>
+            <line x1="13" y1="19" x2="19" y2="13"/>
+            <line x1="16" y1="16" x2="20" y2="20"/>
+            <line x1="19" y1="21" x2="21" y2="19"/>
+            <polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/>
+            <line x1="5" y1="14" x2="9" y2="18"/>
+            <line x1="7" y1="17" x2="4" y2="20"/>
+            <line x1="3" y1="19" x2="5" y2="21"/>
+          </svg>
+          <span>PvP</span>
+          <span class="nav-badge" id="navPvpCount">0</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="sync-pill local" id="syncStatusPill" role="status" aria-live="polite">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span id="syncStatusText">Esperando Sync</span>
+        </div>
+        <button type="button" class="btn btn-compact" data-action="toggle-demo" id="demoToggleBtn" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+          <span id="demoToggleLabel">Ver Demo</span>
+        </button>
+        <button type="button" class="btn btn-ghost-gold btn-compact" data-action="open-cloud">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+          </svg>
+          <span>Conexión</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="mainContent" tabindex="-1">
+    <div id="viewOverview"></div>
+    <div id="viewMap" hidden></div>
+    <div id="viewGyms" hidden></div>
+    <div id="viewTypes" hidden></div>
+    <div id="viewPvp" hidden></div>
+  </main>
+
+  <!-- MODAL 1: Read-only Pokemon Detail Inspector -->
+  <div class="modal-backdrop" id="inspectModal" role="dialog" aria-modal="true" aria-labelledby="inspectTitle" hidden>
+    <div class="modal" style="max-width:440px">
+      <div class="modal-header">
+        <h2 id="inspectTitle">Detalle del Pokémon</h2>
+        <button type="button" class="btn btn-icon-only" data-close-modal="inspectModal" aria-label="Cerrar ventana de detalle">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="inspectBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Post-Gym PvP Match Result -->
+  <div class="modal-backdrop" id="matchModal" role="dialog" aria-modal="true" aria-labelledby="matchModalTitle" hidden>
+    <div class="modal" style="max-width:460px">
+      <div class="modal-header">
+        <h2 id="matchModalTitle">Resultado Pelea Post-Gimnasio</h2>
+        <button type="button" class="btn btn-icon-only" data-close-modal="matchModal" aria-label="Cerrar ventana de resultado">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <form id="matchForm" class="form-grid" novalidate>
+        <input type="hidden" id="matchMilestoneId">
+        <div class="form-field full" id="matchFormError" role="alert" hidden></div>
+        <div class="form-field">
+          <label for="matchP1">Jugador 1</label>
+          <select id="matchP1" class="select-input"></select>
+        </div>
+        <div class="form-field">
+          <label for="matchP2">Jugador 2</label>
+          <select id="matchP2" class="select-input"></select>
+        </div>
+        <div class="form-field">
+          <label for="matchScore1">Pokémon vivos J1 (0–6)</label>
+          <input type="number" id="matchScore1" class="text-input" min="0" max="6" inputmode="numeric" value="2">
+        </div>
+        <div class="form-field">
+          <label for="matchScore2">Pokémon vivos J2 (0–6)</label>
+          <input type="number" id="matchScore2" class="text-input" min="0" max="6" inputmode="numeric" value="0">
+        </div>
+        <div class="form-field full" style="flex-direction:row;justify-content:flex-end;gap:8px;margin-top:4px">
+          <button type="button" class="btn" data-close-modal="matchModal">Cancelar</button>
+          <button type="submit" class="btn btn-gold">Guardar Resultado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Realtime Cloud Connection -->
+  <div class="modal-backdrop" id="cloudModal" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle" hidden>
+    <div class="modal" style="max-width:540px">
+      <div class="modal-header">
+        <h2 id="cloudModalTitle">Conexión en Tiempo Real (Supabase)</h2>
+        <button type="button" class="btn btn-icon-only" data-close-modal="cloudModal" aria-label="Cerrar ventana de conexión">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <form id="cloudForm" class="form-grid">
+        <div class="form-field">
+          <label for="cloudUrl">Supabase Project URL</label>
+          <input type="url" id="cloudUrl" class="text-input" placeholder="https://xxxx.supabase.co" autocomplete="url">
+        </div>
+        <div class="form-field">
+          <label for="cloudRoomId">Sala</label>
+          <input type="text" id="cloudRoomId" class="text-input" value="hg-johto-locke">
+        </div>
+        <div class="form-field full">
+          <label for="cloudAnonKey">Supabase Anon Public Key</label>
+          <input type="text" id="cloudAnonKey" class="text-input" placeholder="eyJhbGciOiJIUzI1NiIs...">
+        </div>
+        <div class="form-field full" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--color-foreground);min-height:44px">
+            <input type="checkbox" id="cloudEnabled" style="width:18px;height:18px">
+            <span>Escuchar actualizaciones en vivo</span>
+          </label>
+          <button type="submit" class="btn btn-gold">Guardar Conexión</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/gamedata.js"></script>
+  <script src="js/map-data.js"></script>
+  <script src="js/gyms-data.js"></script>
+  <script src="js/types-data.js"></script>
+  <script src="js/sav-parser.js"></script>
+  <script src="js/showdown.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

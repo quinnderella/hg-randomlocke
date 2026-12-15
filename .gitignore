@@ -1,0 +1,13 @@
+# Local runtime & Python build artifacts (keep GitHub Pages deploy clean)
+js/live-local.js
+watcher/build/
+watcher/dist/
+watcher/*.spec
+watcher/__pycache__/
+__pycache__/
+*.pyc
+*.sav
+*.dsv
+*.zip
+.DS_Store
+Thumbs.db
