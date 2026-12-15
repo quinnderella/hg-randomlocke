@@ -1532,7 +1532,6 @@
     if (!mon) return;
     const d = window.HG_DATA;
     const sp = d.pokemon[mon.speciesId] || { name: "???" };
-    const ability = (mon.abilityId && d.abilitiesEs[mon.abilityId]) || "—";
     const item = (mon.itemId && d.itemsEs[mon.itemId]) || "Ninguno";
     const nature = typeof mon.natureId === "number" ? d.naturesEs[mon.natureId] : "—";
     const movesHtml = (mon.moves || [])
@@ -1552,17 +1551,11 @@
       </div>
       <div style="font-size:0.9rem;color:var(--color-muted-foreground);display:grid;gap:6px;margin-bottom:14px">
         ${mon.route ? `<div><strong style="color:var(--color-foreground)">Capturado en:</strong> ${escapeHtml(mon.route)}</div>` : ""}
-        <div><strong style="color:var(--color-foreground)">Habilidad:</strong> ${escapeHtml(ability)}</div>
         <div><strong style="color:var(--color-foreground)">Objeto:</strong> ${escapeHtml(item)}</div>
         <div><strong style="color:var(--color-foreground)">Naturaleza:</strong> ${escapeHtml(nature)}</div>
       </div>
       <div style="font-size:0.78rem;font-weight:700;letter-spacing:0.05em;color:var(--color-muted-foreground);margin-bottom:8px">MOVIMIENTOS</div>
       <div class="moves-mini">${movesHtml || `<span class="move-chip">—</span>`}</div>
-      <div style="margin-top:16px;display:flex;justify-content:flex-end">
-        <button type="button" class="btn btn-ghost-gold btn-compact" data-action="inspect-to-types" data-species="${mon.speciesId}">
-          Ver debilidades en Tabla de Tipos
-        </button>
-      </div>
     `;
     openModal("inspectModal", openerEl);
   }
@@ -1705,17 +1698,6 @@
       } else if (act === "dismiss-gym-pin") {
         ui.highlightedGymId = null;
         renderMapView();
-      } else if (act === "inspect-to-types") {
-        const spId = parseInt(actEl.dataset.species, 10);
-        const sp = window.HG_DATA.pokemon[spId];
-        closeModal("inspectModal");
-        if (sp) {
-          ui.typesDefSelected = [...sp.types];
-          ui.typesAtkSelected = null;
-          ui.typesPinnedCell = null;
-        }
-        ui.activeTab = "types";
-        renderAll();
       } else if (act === "type-clear-all") {
         ui.typesDefSelected = [];
         ui.typesAtkSelected = null;
