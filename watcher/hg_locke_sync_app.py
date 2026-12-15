@@ -152,6 +152,16 @@ def get_running_background_pid() -> int | None:
     return None
 
 
+def _clean_child_env() -> dict[str, str]:
+    """Return a clean environment so a spawned PyInstaller --onefile child
+    extracts into its own temp dir and never locks the parent's _MEI folder."""
+    env = os.environ.copy()
+    for var in ("_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL"):
+        env.pop(var, None)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def spawn_background_watcher() -> None:
     stop_flag = get_stop_flag_path()
     if stop_flag.exists():
@@ -170,6 +180,10 @@ def spawn_background_watcher() -> None:
     subprocess.Popen(
         cmd,
         cwd=str(get_exe_dir()),
+        env=_clean_child_env(),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
         close_fds=True,
     )
@@ -471,6 +485,11 @@ def download_and_launch_updater(download_url: str, expected_sha256: str | None =
     creation_flags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
     subprocess.Popen(
         ["cmd.exe", "/c", str(bat_path)],
+        cwd=str(target_exe.parent),
+        env=_clean_child_env(),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         creationflags=creation_flags,
         close_fds=True,
     )
