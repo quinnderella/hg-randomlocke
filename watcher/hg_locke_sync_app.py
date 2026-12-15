@@ -16,9 +16,11 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
+import urllib.request
 import winreg
 from pathlib import Path
 from tkinter import filedialog, messagebox
@@ -31,7 +33,9 @@ from sav_sync import (
     push_player_to_supabase,
 )
 
-APP_TITLE = "HGLockeSync · melonDS"
+APP_VERSION = "1.0.0"
+APP_TITLE = f"HGLockeSync · melonDS · v{APP_VERSION}"
+DEFAULT_UPDATE_MANIFEST_URL = "https://quinnderella.github.io/hg-randomlocke/version.json"
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_REG_NAME = "HGLockeSync"
 MUTEX_NAME = "Local\\HGLockeSyncBackgroundWatcherMutex"
@@ -218,6 +222,7 @@ def load_initial_settings() -> dict[str, Any]:
         "supabaseUrl": "",
         "supabaseAnonKey": "",
         "roomId": "hg-johto-locke",
+        "updateManifestUrl": DEFAULT_UPDATE_MANIFEST_URL,
     }
 
     portable_cfg = get_exe_dir() / "sync-config.json"
@@ -375,6 +380,104 @@ def run_headless_background_daemon() -> None:
 
 
 # ============================
+# SELF-UPDATER (ATOMIC WINDOWS SWAP)
+# ============================
+
+def parse_semver(version_str: str) -> tuple[int, ...]:
+    nums: list[int] = []
+    for part in str(version_str or "0").strip().lstrip("vV").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        nums.append(int(digits) if digits else 0)
+    return tuple(nums) if nums else (0,)
+
+
+def is_newer_version(remote_ver: str, local_ver: str = APP_VERSION) -> bool:
+    r = parse_semver(remote_ver)
+    l = parse_semver(local_ver)
+    max_len = max(len(r), len(l))
+    r_pad = r + (0,) * (max_len - len(r))
+    l_pad = l + (0,) * (max_len - len(l))
+    return r_pad > l_pad
+
+
+def fetch_update_manifest(manifest_url: str) -> dict[str, Any]:
+    url = (manifest_url or DEFAULT_UPDATE_MANIFEST_URL).strip()
+    sep = "&" if "?" in url else "?"
+    bust_url = f"{url}{sep}t={int(time.time())}"
+    req = urllib.request.Request(
+        bust_url,
+        headers={"User-Agent": f"HGLockeSync/{APP_VERSION}", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def download_and_launch_updater(download_url: str, expected_sha256: str | None = None) -> Path:
+    if not getattr(sys, "frozen", False):
+        raise RuntimeError("La auto-actualización funciona en la versión compilada (.exe).")
+
+    target_exe = Path(sys.executable).resolve()
+    staged_exe = target_exe.with_name(f"{target_exe.name}.new")
+
+    req = urllib.request.Request(
+        download_url,
+        headers={"User-Agent": f"HGLockeSync/{APP_VERSION}"},
+    )
+    hasher = hashlib.sha256()
+    total_bytes = 0
+    first_chunk = b""
+
+    with urllib.request.urlopen(req, timeout=60) as resp, staged_exe.open("wb") as out:
+        while True:
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            if not first_chunk:
+                first_chunk = chunk[:2]
+            hasher.update(chunk)
+            out.write(chunk)
+            total_bytes += len(chunk)
+
+    if total_bytes < 500_000 or first_chunk != b"MZ":
+        staged_exe.unlink(missing_ok=True)
+        raise RuntimeError("El archivo descargado no parece un ejecutable válido de Windows.")
+
+    if expected_sha256 and hasher.hexdigest().lower() != expected_sha256.strip().lower():
+        staged_exe.unlink(missing_ok=True)
+        raise RuntimeError("La verificación SHA-256 del ejecutable descargado no coincide.")
+
+    stop_background_watcher()
+
+    bat_path = Path(tempfile.gettempdir()) / f"hglockesync_update_{os.getpid()}.bat"
+    bat_content = (
+        "@echo off\r\n"
+        "setlocal\r\n"
+        f'set "TARGET={target_exe}"\r\n'
+        f'set "SOURCE={staged_exe}"\r\n'
+        "set /a TRIES=0\r\n"
+        ":retry\r\n"
+        "timeout /t 1 /nobreak >nul\r\n"
+        'move /Y "%SOURCE%" "%TARGET%" >nul 2>&1\r\n'
+        "if errorlevel 1 (\r\n"
+        "  set /a TRIES+=1\r\n"
+        "  if %TRIES% LSS 20 goto retry\r\n"
+        "  exit /b 1\r\n"
+        ")\r\n"
+        'start "" "%TARGET%"\r\n'
+        'del "%~f0"\r\n'
+    )
+    bat_path.write_text(bat_content, encoding="utf-8")
+
+    creation_flags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
+    subprocess.Popen(
+        ["cmd.exe", "/c", str(bat_path)],
+        creationflags=creation_flags,
+        close_fds=True,
+    )
+    return staged_exe
+
+
+# ============================
 # CONFIGURATION GUI
 # ============================
 
@@ -400,6 +503,9 @@ class HGLockeSyncApp:
         self.bg_badge_var = tk.StringVar(value="")
         self.status_var = tk.StringVar(value="Elige tu nombre y tu archivo .sav de melonDS.")
         self.summary_var = tk.StringVar(value="Esperando partida...")
+        self.update_btn_var = tk.StringVar(value="⬆️ Buscar Update")
+        self.pending_update: dict[str, Any] | None = None
+        self.update_busy = False
         self.cloud_visible = False
 
         self.last_hash: str | None = None
@@ -413,6 +519,9 @@ class HGLockeSyncApp:
         self.worker = threading.Thread(target=self._preview_watch_loop, daemon=True)
         self.worker.start()
 
+        # Silent update check on open
+        threading.Thread(target=self._check_update_worker, args=(True,), daemon=True).start()
+
     def _build_ui(self) -> None:
         bg = "#0b101b"
         card = "#131c2e"
@@ -422,13 +531,24 @@ class HGLockeSyncApp:
 
         header = tk.Frame(self.root, bg=bg, padx=18, pady=12)
         header.pack(fill="x")
+        title_row = tk.Frame(header, bg=bg)
+        title_row.pack(fill="x")
         tk.Label(
-            header,
+            title_row,
             text="⚡ HeartGold Randomlocke · Auto-Sync",
             bg=bg,
             fg=gold,
             font=("Segoe UI", 12, "bold"),
-        ).pack(anchor="w")
+        ).pack(side="left")
+        tk.Label(
+            title_row,
+            text=f"v{APP_VERSION}",
+            bg="#1e293b",
+            fg="#cbd5e1",
+            font=("Consolas", 8, "bold"),
+            padx=7,
+            pady=2,
+        ).pack(side="right")
         tk.Label(
             header,
             text="Configúralo una sola vez y déjalo en 2º plano. Cuando terminen la campaña, puedes quitar el proceso con un clic.",
@@ -576,25 +696,38 @@ class HGLockeSyncApp:
         bot.pack(fill="x")
         tk.Button(
             bot,
-            text="🔄 Probar Sync Ahora",
+            text="🔄 Probar Sync",
             command=self._force_sync,
             bg="#1e293b",
             fg=fg,
             relief="flat",
             font=("Segoe UI", 8, "bold"),
-            padx=10,
+            padx=9,
             pady=4,
             cursor="hand2",
         ).pack(side="left")
+        self.update_btn = tk.Button(
+            bot,
+            textvariable=self.update_btn_var,
+            command=self._on_update_clicked,
+            bg="#1e293b",
+            fg="#93c5fd",
+            relief="flat",
+            font=("Segoe UI", 8, "bold"),
+            padx=9,
+            pady=4,
+            cursor="hand2",
+        )
+        self.update_btn.pack(side="left", padx=(6, 0))
         tk.Button(
             bot,
-            text="☁️ Nube (Supabase)",
+            text="☁️ Supabase",
             command=self._toggle_cloud_panel,
             bg="#1e293b",
             fg=gold,
             relief="flat",
             font=("Segoe UI", 8, "bold"),
-            padx=10,
+            padx=9,
             pady=4,
             cursor="hand2",
         ).pack(side="right")
@@ -719,8 +852,95 @@ class HGLockeSyncApp:
             "supabaseUrl": self.url_var.get().strip(),
             "supabaseAnonKey": self.key_var.get().strip(),
             "roomId": self.room_var.get().strip() or "hg-johto-locke",
+            "updateManifestUrl": self.cfg.get("updateManifestUrl") or DEFAULT_UPDATE_MANIFEST_URL,
         }
         save_user_settings(self.cfg)
+
+    def _on_update_clicked(self) -> None:
+        if self.update_busy:
+            return
+        if self.pending_update:
+            self._prompt_and_install_update(self.pending_update)
+        else:
+            self.update_busy = True
+            self.update_btn_var.set("⏳ Buscando...")
+            threading.Thread(target=self._check_update_worker, args=(False,), daemon=True).start()
+
+    def _check_update_worker(self, silent: bool) -> None:
+        manifest_url = self.cfg.get("updateManifestUrl") or DEFAULT_UPDATE_MANIFEST_URL
+        try:
+            manifest = fetch_update_manifest(manifest_url)
+            remote_ver = str(manifest.get("version") or "").strip()
+            dl_url = str(manifest.get("downloadUrl") or "").strip()
+            if remote_ver and dl_url and is_newer_version(remote_ver, APP_VERSION):
+                self.pending_update = manifest
+                def _show_available() -> None:
+                    self.update_busy = False
+                    self.update_btn_var.set(f"⬆️ Actualizar a v{remote_ver}")
+                    self.update_btn.configure(bg="#f5b942", fg="#111827")
+                    if not silent:
+                        self._prompt_and_install_update(manifest)
+                    else:
+                        self.status_var.set(f"✨ Nueva versión v{remote_ver} disponible — haz clic en Actualizar.")
+                self.root.after(0, _show_available)
+            else:
+                def _up_to_date() -> None:
+                    self.update_busy = False
+                    self.update_btn_var.set("⬆️ Buscar Update")
+                    if not silent:
+                        messagebox.showinfo(
+                            APP_TITLE,
+                            f"Ya tienes la última versión instalada (v{APP_VERSION}).",
+                        )
+                self.root.after(0, _up_to_date)
+        except Exception as exc:
+            def _on_err() -> None:
+                self.update_busy = False
+                self.update_btn_var.set("⬆️ Buscar Update")
+                if not silent:
+                    messagebox.showwarning(
+                        APP_TITLE,
+                        f"No se pudo revisar actualizaciones ahora:\n{exc}",
+                    )
+            self.root.after(0, _on_err)
+
+    def _prompt_and_install_update(self, manifest: dict[str, Any]) -> None:
+        remote_ver = str(manifest.get("version") or "")
+        notes = str(manifest.get("notes") or "Mejoras y correcciones de sincronización.")
+        dl_url = str(manifest.get("downloadUrl") or "")
+        sha256 = manifest.get("sha256")
+
+        confirm = messagebox.askyesno(
+            APP_TITLE,
+            f"Hay una nueva versión disponible: v{remote_ver} (actual: v{APP_VERSION}).\n\n"
+            f"Cambios:\n{notes}\n\n"
+            "¿Descargar y actualizar ahora?\n"
+            "(Se mantendrán intactos tu jugador, tu archivo .sav y la conexión a Supabase.)",
+        )
+        if not confirm:
+            return
+
+        self.update_busy = True
+        self.update_btn_var.set("⬇️ Descargando...")
+        self.status_var.set(f"⬇️ Descargando v{remote_ver}...")
+
+        def _install() -> None:
+            try:
+                self._save_current_cfg()
+                download_and_launch_updater(dl_url, expected_sha256=sha256)
+                def _finish_exit() -> None:
+                    self.stop_event.set()
+                    self.root.destroy()
+                self.root.after(0, _finish_exit)
+            except Exception as exc:
+                def _fail() -> None:
+                    self.update_busy = False
+                    self.update_btn_var.set(f"⬆️ Actualizar a v{remote_ver}")
+                    self.status_var.set(f"⚠️ Error al actualizar: {exc}")
+                    messagebox.showerror(APP_TITLE, f"No se pudo completar la actualización:\n{exc}")
+                self.root.after(0, _fail)
+
+        threading.Thread(target=_install, daemon=True).start()
 
     def _force_sync(self) -> None:
         self.last_hash = None

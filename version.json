@@ -1,0 +1,5 @@
+{
+  "version": "1.0.0",
+  "downloadUrl": "https://github.com/quinnderella/hg-randomlocke/releases/latest/download/HGLockeSync.exe",
+  "notes": "Versión inicial estable con sincronización automática de melonDS, mapa de capturas, Caja 18 y auto-actualización."
+}
