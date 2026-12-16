@@ -1546,6 +1546,81 @@
     }
   }
 
+  function renderEvolutionSection(speciesId, shiny) {
+    const evoMap = window.HG_EVOLUTIONS;
+    const d = window.HG_DATA;
+    const evo = evoMap && evoMap[String(speciesId)];
+    if (!evo) return "";
+
+    const stageLabel =
+      evo.total === 1
+        ? "Etapa única"
+        : evo.stage === evo.total
+        ? `Etapa final (${evo.stage} de ${evo.total})`
+        : `Etapa ${evo.stage} de ${evo.total}`;
+
+    const stageBadgeClass = evo.total === 1 || evo.stage === evo.total ? "alive" : "open";
+
+    // Build compact visual chain only when branches are small enough to display horizontally
+    const maxBranch = Math.max(...(evo.stages || []).map((st) => st.length), 1);
+    let chainHtml = "";
+    if (evo.total > 1 && maxBranch <= 3) {
+      chainHtml = `
+        <div class="evo-chain-strip" aria-label="Línea evolutiva">
+          ${evo.stages
+            .map((stageIds, idx) => {
+              const colHtml = stageIds
+                .map((sid) => {
+                  const sp = d.pokemon[sid] || { name: `#${sid}` };
+                  const isCur = sid === speciesId;
+                  return `
+                    <span class="evo-chain-node ${isCur ? "current" : ""}" title="${escapeHtml(sp.name)}">
+                      <img class="pixel-sprite" src="${getStaticSpriteUrl(sid, isCur && shiny)}" width="28" height="28" alt="${escapeHtml(sp.name)}">
+                      <span>${escapeHtml(sp.name)}</span>
+                    </span>`;
+                })
+                .join("");
+              return `${idx > 0 ? `<span class="evo-arrow" aria-hidden="true">→</span>` : ""}<div class="evo-stage-col">${colHtml}</div>`;
+            })
+            .join("")}
+        </div>`;
+    }
+
+    let nextHtml = "";
+    if (evo.next && evo.next.length > 0) {
+      const items = evo.next
+        .map((n) => {
+          const targetSp = d.pokemon[n.to] || { name: `#${n.to}` };
+          return `
+            <div class="evo-req-row">
+              <span class="evo-req-target">
+                <img class="pixel-sprite" src="${getStaticSpriteUrl(n.to, false)}" width="26" height="26" alt="${escapeHtml(targetSp.name)}">
+                <span>Evoluciona a <strong>${escapeHtml(targetSp.name)}</strong></span>
+              </span>
+              <span class="evo-req-pill">${escapeHtml(n.req)}</span>
+            </div>`;
+        })
+        .join("");
+      nextHtml = `<div class="evo-req-list">${items}</div>`;
+    } else {
+      nextHtml = `<div class="evo-final-note">${
+        evo.total === 1
+          ? "Este Pokémon no tiene evoluciones en HeartGold (Gen 4)."
+          : "Ya está en su etapa evolutiva máxima."
+      }</div>`;
+    }
+
+    return `
+      <div class="evo-box">
+        <div class="evo-box-head">
+          <span class="evo-box-title">EVOLUCIÓN</span>
+          <span class="route-status-pill ${stageBadgeClass}">${stageLabel}</span>
+        </div>
+        ${chainHtml}
+        ${nextHtml}
+      </div>`;
+  }
+
   function openInspectModal(playerId, uid, openerEl) {
     const p = state.players[playerId];
     const mon = p && (p.pokemon || []).find((m) => m.uid === uid);
@@ -1574,6 +1649,7 @@
         <div><strong style="color:var(--color-foreground)">Objeto:</strong> ${escapeHtml(item)}</div>
         <div><strong style="color:var(--color-foreground)">Naturaleza:</strong> ${escapeHtml(nature)}</div>
       </div>
+      ${renderEvolutionSection(mon.speciesId, mon.shiny)}
       <div style="font-size:0.78rem;font-weight:700;letter-spacing:0.05em;color:var(--color-muted-foreground);margin-bottom:8px">MOVIMIENTOS</div>
       <div class="moves-mini">${movesHtml || `<span class="move-chip">—</span>`}</div>
     `;

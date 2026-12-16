@@ -9,6 +9,7 @@ const rootDir = path.join(__dirname, "..");
 const jsFiles = [
   "js/config.js",
   "js/gamedata.js",
+  "js/evolutions-data.js",
   "js/map-data.js",
   "js/gyms-data.js",
   "js/types-data.js",

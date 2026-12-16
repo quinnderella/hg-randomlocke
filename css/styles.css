@@ -2393,3 +2393,106 @@ th.is-selected-col {
   border-color: var(--color-border-strong);
   color: var(--color-foreground);
 }
+
+/* Pokemon Inspect Modal — Evolution Stage & Requirements */
+.evo-box {
+  background: var(--color-slot);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.evo-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.evo-box-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--color-muted-foreground);
+}
+
+.evo-chain-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 0 8px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 8px;
+}
+
+.evo-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.evo-chain-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 4px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 0.76rem;
+  color: var(--color-muted-foreground);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.evo-chain-node.current {
+  color: var(--color-primary-bright);
+  font-weight: 700;
+  background: var(--color-primary-soft);
+  border-color: var(--color-border-strong);
+}
+
+.evo-arrow {
+  color: var(--color-subtle-foreground);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.evo-req-list {
+  display: grid;
+  gap: 6px;
+}
+
+.evo-req-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
+.evo-req-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-foreground);
+}
+
+.evo-req-pill {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 185, 66, 0.14);
+  border: 1px solid rgba(245, 185, 66, 0.42);
+  color: var(--color-primary-bright);
+}
+
+.evo-final-note {
+  font-size: 0.82rem;
+  color: var(--color-muted-foreground);
+}
