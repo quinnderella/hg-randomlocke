@@ -18,14 +18,21 @@ window.HG_MAP_DATA = {
     // =========================================================================
     { id: "new_bark", name: "Pueblo Primavera (Inicial)", region: "johto", kind: "city", x: 466, y: 307, locIds: [126], shapes: [{ type: "rect", x: 453, y: 294, w: 27, h: 26, rx: 4 }] },
     { id: "cherrygrove", name: "Ciudad Cerezo", region: "johto", kind: "city", x: 364, y: 307, locIds: [127], shapes: [{ type: "rect", x: 339, y: 294, w: 50, h: 26, rx: 4 }] },
-    { id: "violet", name: "Ciudad Malva / Torre Bellsprout", region: "johto", kind: "city", x: 318, y: 202, locIds: [128, 204], shapes: [{ type: "rect", x: 293, y: 180, w: 51, h: 44, rx: 5 }] },
-    { id: "azalea", name: "Pueblo Azalea / Pozo Slowpoke", region: "johto", kind: "city", x: 269, y: 352, locIds: [129, 211], shapes: [{ type: "rect", x: 248, y: 339, w: 44, h: 27, rx: 4 }] },
+    { id: "violet", name: "Ciudad Malva", region: "johto", kind: "city", x: 312, y: 206, locIds: [128], shapes: [{ type: "rect", x: 293, y: 180, w: 51, h: 44, rx: 5 }] },
+    { id: "azalea", name: "Pueblo Azalea", region: "johto", kind: "city", x: 263, y: 352, locIds: [129], shapes: [{ type: "rect", x: 248, y: 339, w: 44, h: 27, rx: 4 }] },
     { id: "goldenrod", name: "Ciudad Trigal", region: "johto", kind: "city", x: 215, y: 270, locIds: [131, 208, 215], shapes: [{ type: "rect", x: 179, y: 248, w: 73, h: 44, rx: 5 }] },
     { id: "olivine", name: "Ciudad Olivo / Faro", region: "johto", kind: "city", x: 181, y: 202, locIds: [132, 212], shapes: [{ type: "rect", x: 156, y: 180, w: 51, h: 44, rx: 5 }] },
     { id: "cianwood", name: "Ciudad Orquídea", region: "johto", kind: "city", x: 102, y: 270, locIds: [130], shapes: [{ type: "rect", x: 89, y: 248, w: 27, h: 44, rx: 5 }] },
-    { id: "ecruteak", name: "Ciudad Iris / Torres", region: "johto", kind: "city", x: 250, y: 133, locIds: [133, 205, 206, 230], shapes: [{ type: "rect", x: 225, y: 111, w: 50, h: 44, rx: 5 }] },
+    { id: "ecruteak", name: "Ciudad Iris", region: "johto", kind: "city", x: 250, y: 141, locIds: [133], shapes: [{ type: "rect", x: 225, y: 111, w: 50, h: 44, rx: 5 }] },
     { id: "mahogany", name: "Pueblo Caoba", region: "johto", kind: "city", x: 352, y: 147, locIds: [134, 213], shapes: [{ type: "rect", x: 339, y: 134, w: 27, h: 26, rx: 4 }] },
-    { id: "blackthorn", name: "Ciudad Endrino / Guarida Dragón", region: "johto", kind: "city", x: 455, y: 133, locIds: [136, 222], shapes: [{ type: "rect", x: 430, y: 111, w: 50, h: 44, rx: 5 }] },
+    { id: "blackthorn", name: "Ciudad Endrino", region: "johto", kind: "city", x: 448, y: 138, locIds: [136], shapes: [{ type: "rect", x: 430, y: 111, w: 50, h: 44, rx: 5 }] },
+
+    // City-embedded catchable dungeons (exact pixel green circles inside cities)
+    { id: "sprout_tower", name: "Torre Bellsprout", region: "johto", kind: "dungeon", nested: true, x: 330, y: 193, locIds: [204], shapes: [{ type: "circle", cx: 330, cy: 193, r: 8 }] },
+    { id: "slowpoke_well", name: "Pozo Slowpoke", region: "johto", kind: "dungeon", nested: true, x: 284, y: 352, locIds: [211], shapes: [{ type: "circle", cx: 284, cy: 352, r: 8 }] },
+    { id: "burned_tower", name: "Torre Quemada", region: "johto", kind: "dungeon", nested: true, x: 238, y: 125, locIds: [205], shapes: [{ type: "circle", cx: 238, cy: 125, r: 8 }] },
+    { id: "bell_tower", name: "Torre Campana", region: "johto", kind: "dungeon", nested: true, x: 261, y: 125, locIds: [206, 230], shapes: [{ type: "circle", cx: 261, cy: 125, r: 8 }] },
+    { id: "dragons_den", name: "Guarida Dragón", region: "johto", kind: "dungeon", nested: true, x: 466, y: 125, locIds: [222], shapes: [{ type: "circle", cx: 466, cy: 125, r: 8 }] },
 
     // =========================================================================
     // JOHTO LANDMARKS & DUNGEONS
@@ -81,7 +88,8 @@ window.HG_MAP_DATA = {
     { id: "viridian_forest", name: "Bosque Verde", region: "kanto", kind: "dungeon", x: 716, y: 136, locIds: [224], shapes: [{ type: "rect", x: 709, y: 117, w: 15, h: 38, rx: 5 }] },
     { id: "pewter", name: "Ciudad Plateada", region: "kanto", kind: "city", x: 727, y: 87, locIds: [140], shapes: [{ type: "rect", x: 702, y: 65, w: 51, h: 45, rx: 5 }] },
     { id: "mt_moon", name: "Mt. Moon", region: "kanto", kind: "dungeon", x: 807, y: 102, locIds: [198], shapes: [{ type: "circle", cx: 807, cy: 102, r: 9 }] },
-    { id: "cerulean", name: "Ciudad Celeste / Cueva Celeste", region: "kanto", kind: "city", x: 910, y: 110, locIds: [141, 199], shapes: [{ type: "rect", x: 885, y: 88, w: 50, h: 44, rx: 5 }] },
+    { id: "cerulean", name: "Ciudad Celeste", region: "kanto", kind: "city", x: 916, y: 116, locIds: [141], shapes: [{ type: "rect", x: 885, y: 88, w: 50, h: 44, rx: 5 }] },
+    { id: "cerulean_cave", name: "Cueva Celeste", region: "kanto", kind: "dungeon", nested: true, x: 899, y: 102, locIds: [199], shapes: [{ type: "circle", cx: 899, cy: 102, r: 8 }] },
     { id: "rock_tunnel", name: "Túnel Roca / Central Energía", region: "kanto", kind: "dungeon", x: 989, y: 136, locIds: [200, 201], shapes: [{ type: "rect", x: 982, y: 118, w: 15, h: 37, rx: 5 }] },
     { id: "lavender", name: "Pueblo Lavanda", region: "kanto", kind: "city", x: 989, y: 193, locIds: [142], shapes: [{ type: "rect", x: 976, y: 180, w: 27, h: 27, rx: 4 }] },
     { id: "saffron", name: "Ciudad Azafrán", region: "kanto", kind: "city", x: 910, y: 178, locIds: [148], shapes: [{ type: "rect", x: 885, y: 156, w: 50, h: 45, rx: 5 }] },

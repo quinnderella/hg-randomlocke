@@ -635,6 +635,9 @@
 
     const kindOrder = { route: 0, city: 1, dungeon: 2 };
     const sortedNodes = [...visibleNodes].sort((a, b) => {
+      const na = a.nested ? 1 : 0;
+      const nb = b.nested ? 1 : 0;
+      if (na !== nb) return na - nb;
       const ca = capturesByNode[a.id] ? 1 : 0;
       const cb = capturesByNode[b.id] ? 1 : 0;
       if (ca !== cb) return ca - cb;
