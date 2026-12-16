@@ -177,6 +177,20 @@
     lastFocusedOpener: null,
   };
 
+  const GEN4_PLACEHOLDER_MAP = {
+    "①": "☺", "②": "😆", "③": "😠", "④": "☹", "⑤": "↗", "⑥": "↘", "⑦": "☽",
+    "⑧": "×", "⑨": "÷", "⑩": "¹", "⑪": "²", "⑫": "³", "⑬": "…",
+    "⑯": ":", "⑰": ";", "⑱": "♠", "⑲": "♣", "⑳": "♥",
+    "⑴": "♦", "⑵": "★", "⑶": "◉", "⑷": "●", "⑸": "■", "⑹": "◆",
+    "⑺": "♪", "⑻": "%", "⑼": "☀", "⑽": "☁", "⑾": "☂", "⑿": "☃",
+    "⒀": "☺", "⒁": "😆", "⒂": "😠", "⒃": "☹", "⒄": "↗", "⒅": "☽",
+    "⒆": " ", "⒇": "⁴", "⒈": "₧", "⒉": "₦", "⒊": " ", "⒎": "_", "⒏": "_",
+  };
+
+  function cleanNick(str) {
+    return String(str ?? "").replace(/[①-⑬⑯-⑳⑴-⒇⒈-⒏]/g, (ch) => GEN4_PLACEHOLDER_MAP[ch] ?? ch);
+  }
+
   function escapeHtml(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -396,14 +410,14 @@
           const hpColor = hpPct === null ? "#34d399" : hpPct <= 25 ? "#f87171" : hpPct <= 55 ? "#fbbf24" : "#34d399";
 
           slotsHtml.push(`
-            <button type="button" class="poke-slot" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(mon.uid)}" aria-label="Ver detalles de ${escapeHtml(mon.nickname)} (${escapeHtml(sp.name)} nivel ${mon.level})">
+            <button type="button" class="poke-slot" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(mon.uid)}" aria-label="Ver detalles de ${escapeHtml(cleanNick(mon.nickname))} (${escapeHtml(sp.name)} nivel ${mon.level})">
               <div class="poke-sprite-wrap" style="--type-glow:${getPrimaryTypeGlow(mon.speciesId)}">
                 <img class="pixel-sprite" src="${getSpriteUrl(mon.speciesId, mon.shiny)}" onerror="this.onerror=null;this.src='${getStaticSpriteUrl(mon.speciesId, mon.shiny)}'" width="44" height="44" alt="${escapeHtml(sp.name)}">
               </div>
               <div class="poke-info">
                 <div class="poke-nick">
                   ${mon.shiny ? `<span class="shiny-star" title="Shiny">${ICONS.sparkle}</span>` : ""}
-                  <span>${escapeHtml(mon.nickname)}</span>
+                  <span>${escapeHtml(cleanNick(mon.nickname))}</span>
                 </div>
                 <div class="poke-sub">${escapeHtml(sp.name)}</div>
                 <div class="poke-tags">
@@ -433,7 +447,7 @@
             return `
               <button type="button" class="picker-item ${drawerMode === "dead" ? "grave-sprite" : ""}" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(m.uid)}">
                 <img class="pixel-sprite" src="${getStaticSpriteUrl(m.speciesId, m.shiny)}" width="30" height="30" loading="lazy" alt="${escapeHtml(sp.name)}">
-                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(m.nickname)} <small style="color:var(--color-muted-foreground)">Nv.${m.level}</small></span>
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(cleanNick(m.nickname))} <small style="color:var(--color-muted-foreground)">Nv.${m.level}</small></span>
               </button>`;
           })
           .join("");
@@ -809,7 +823,7 @@
                 <div style="display:flex;align-items:center;gap:10px">
                   <img class="pixel-sprite ${isDead ? "grave-sprite" : ""}" src="${getStaticSpriteUrl(m.speciesId, m.shiny)}" width="34" height="34" alt="${escapeHtml(sp.name)}">
                   <div>
-                    <div style="font-size:0.86rem;font-weight:700"><span style="color:${pl.accent}">${escapeHtml(pl.name)}:</span> ${escapeHtml(m.nickname)} <span style="color:var(--color-muted-foreground);font-weight:500">(${escapeHtml(sp.name)} Nv.${m.level})</span></div>
+                    <div style="font-size:0.86rem;font-weight:700"><span style="color:${pl.accent}">${escapeHtml(pl.name)}:</span> ${escapeHtml(cleanNick(m.nickname))} <span style="color:var(--color-muted-foreground);font-weight:500">(${escapeHtml(sp.name)} Nv.${m.level})</span></div>
                     <span class="route-status-pill ${isDead ? "dead" : "alive"}">${isDead ? "Caído (Caja 18)" : m.status === "team" ? "En Equipo" : "En Caja PC"}</span>
                   </div>
                 </div>
@@ -842,7 +856,7 @@
                     <img class="pixel-sprite" src="${getSpriteUrl(m.speciesId, m.shiny)}" onerror="this.onerror=null;this.src='${getStaticSpriteUrl(m.speciesId, m.shiny)}'" width="46" height="46" alt="${escapeHtml(sp.name)}">
                   </div>
                   <div>
-                    <div style="font-weight:700;font-size:1rem">${escapeHtml(m.nickname)} <span style="color:var(--color-muted-foreground);font-weight:500">(${escapeHtml(sp.name)})</span></div>
+                    <div style="font-weight:700;font-size:1rem">${escapeHtml(cleanNick(m.nickname))} <span style="color:var(--color-muted-foreground);font-weight:500">(${escapeHtml(sp.name)})</span></div>
                     <div class="poke-tags" style="margin-top:4px">
                       <span class="lv-tag">Nv.${m.level}</span>
                       <span class="route-status-pill ${isDead ? "dead" : "alive"}">${statusText}</span>
@@ -917,7 +931,7 @@
             <img class="pixel-sprite ${isDead ? "grave-sprite" : ""}" src="${getStaticSpriteUrl(m.speciesId, m.shiny)}" width="36" height="36" loading="lazy" alt="${escapeHtml(sp.name)}">
             <div style="min-width:0;flex:1">
               <div style="font-weight:700;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(node.name)}</div>
-              <div style="font-size:0.78rem;color:var(--color-muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(m.nickname)} · ${escapeHtml(sp.name)} Nv.${m.level}</div>
+              <div style="font-size:0.78rem;color:var(--color-muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(cleanNick(m.nickname))} · ${escapeHtml(sp.name)} Nv.${m.level}</div>
             </div>
             <span class="route-status-pill ${isDead ? "dead" : "alive"}">${isDead ? "Caído" : "Vivo"}</span>
           </button>`;
@@ -1017,7 +1031,7 @@
           .map((e) => {
             const sp = window.HG_DATA.pokemon[e.mon.speciesId] || { name: "?" };
             const deadTag = e.mon.status === "dead" ? " · RIP" : "";
-            return `<div class="map-tooltip-row"><span class="player-dot-mini" style="background:${e.player.accent}"></span><strong style="color:var(--color-foreground)">${escapeHtml(e.player.name)}:</strong> <span>${escapeHtml(e.mon.nickname)} (${escapeHtml(sp.name)}${deadTag})</span></div>`;
+            return `<div class="map-tooltip-row"><span class="player-dot-mini" style="background:${e.player.accent}"></span><strong style="color:var(--color-foreground)">${escapeHtml(e.player.name)}:</strong> <span>${escapeHtml(cleanNick(e.mon.nickname))} (${escapeHtml(sp.name)}${deadTag})</span></div>`;
           })
           .join("");
         bodyHtml = `<div class="map-tooltip-list">${rows}</div>`;
@@ -1029,7 +1043,7 @@
         bodyHtml = `
           <div class="map-tooltip-body">
             <img class="pixel-sprite ${isDead ? "grave-sprite" : ""}" src="${getStaticSpriteUrl(m.speciesId, m.shiny)}" width="22" height="22" alt="">
-            <span><strong style="color:var(--color-foreground)">${escapeHtml(m.nickname)}</strong> (${escapeHtml(sp.name)} Nv.${m.level}${extra}) · <strong style="color:${isDead ? "#fca5a5" : "#6ee7b7"}">${isDead ? "Caído" : "Vivo"}</strong></span>
+            <span><strong style="color:var(--color-foreground)">${escapeHtml(cleanNick(m.nickname))}</strong> (${escapeHtml(sp.name)} Nv.${m.level}${extra}) · <strong style="color:${isDead ? "#fca5a5" : "#6ee7b7"}">${isDead ? "Caído" : "Vivo"}</strong></span>
           </div>`;
       }
 
@@ -1544,7 +1558,7 @@
       .map((m) => `<span class="move-chip">${escapeHtml(typeof m === "number" ? d.movesEs[m] : m)}</span>`)
       .join("");
 
-    document.getElementById("inspectTitle").textContent = `${mon.nickname} (${p.name})`;
+    document.getElementById("inspectTitle").textContent = `${cleanNick(mon.nickname)} (${p.name})`;
     document.getElementById("inspectBody").innerHTML = `
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
         <div class="poke-sprite-wrap" style="width:64px;height:64px;--type-glow:${getPrimaryTypeGlow(mon.speciesId)}">
