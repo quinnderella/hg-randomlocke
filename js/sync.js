@@ -86,6 +86,7 @@
   function isUntouchedEmptyState(st) {
     if (!st || !st.players) return true;
     if ((st.matches || []).length > 0 || (st.feed || []).length > 0) return false;
+    if (Object.values(st.lifeAdjust || {}).some((v) => Number(v) !== 0)) return false;
     return Object.values(st.players).every(
       (p) =>
         p &&
@@ -137,6 +138,22 @@
         merged.players[pid] = (rp.updatedAt || 0) > (lp.updatedAt || 0) ? rp : lp;
       } else {
         merged.players[pid] = rp || lp;
+      }
+    }
+
+    // Merge manual life adjustments independently per player (survives .sav / ROM resets)
+    merged.lifeAdjust = Object.assign({}, local.lifeAdjust || {});
+    merged.lifeAdjustUpdatedAt = Object.assign({}, local.lifeAdjustUpdatedAt || {});
+    const adjustPids = new Set([
+      ...Object.keys(local.lifeAdjust || {}),
+      ...Object.keys(remote.lifeAdjust || {}),
+    ]);
+    for (const pid of adjustPids) {
+      const lt = (local.lifeAdjustUpdatedAt && local.lifeAdjustUpdatedAt[pid]) || 0;
+      const rt = (remote.lifeAdjustUpdatedAt && remote.lifeAdjustUpdatedAt[pid]) || 0;
+      if (rt > lt) {
+        merged.lifeAdjust[pid] = remote.lifeAdjust[pid];
+        merged.lifeAdjustUpdatedAt[pid] = rt;
       }
     }
 

@@ -79,6 +79,8 @@
         berzek: { id: "berzek", name: "Berzek", avatar: "lance", accent: "#f43f5e", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 0 },
         koke: { id: "koke", name: "Koke", avatar: "morty", accent: "#34d399", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 0 },
       },
+      lifeAdjust: {},
+      lifeAdjustUpdatedAt: {},
       matches: [],
       feed: [],
       deletedIds: [],
@@ -213,8 +215,9 @@
   function getPlayerLives(player) {
     const maxLives = Number((state.settings && state.settings.maxLives) || 15);
     const deaths = (player.pokemon || []).filter((p) => p.status === "dead").length;
-    const current = Math.max(0, maxLives - deaths);
-    return { current, maxLives, deaths };
+    const adjust = Number((state.lifeAdjust && state.lifeAdjust[player.id]) || 0);
+    const current = Math.max(0, Math.min(maxLives, maxLives - deaths + adjust));
+    return { current, maxLives, deaths, adjust };
   }
 
   function formatSyncStatus(ts) {
@@ -470,10 +473,14 @@
             </div>
 
             <div class="lives-box">
-              <span class="lives-count ${lifeClass}" aria-label="${lives.current} de ${lives.maxLives} vidas restantes">
-                ${ICONS.heart}
-                <span>${lives.current} / ${lives.maxLives}</span>
-              </span>
+              <div class="lives-top-row">
+                <button type="button" class="life-step-btn" data-action="adjust-life" data-player="${pid}" data-delta="-1" ${lives.current <= 0 ? "disabled" : ""} title="Quitar 1 vida (ej. wipe, reinicio o caído liberado)" aria-label="Quitar 1 vida a ${escapeHtml(p.name)}">−</button>
+                <span class="lives-count ${lifeClass}" aria-label="${lives.current} de ${lives.maxLives} vidas restantes">
+                  ${ICONS.heart}
+                  <span>${lives.current} / ${lives.maxLives}</span>
+                </span>
+                <button type="button" class="life-step-btn" data-action="adjust-life" data-player="${pid}" data-delta="1" ${lives.current >= lives.maxLives ? "disabled" : ""} title="Sumar 1 vida" aria-label="Sumar 1 vida a ${escapeHtml(p.name)}">+</button>
+              </div>
               <div class="hearts-track" aria-hidden="true">${pips}</div>
             </div>
           </div>
@@ -1718,6 +1725,19 @@
         const t = actEl.dataset.type;
         ui.typesAtkSelected = ui.typesAtkSelected === t ? null : t;
         renderTypesView();
+      } else if (act === "adjust-life") {
+        const pid = actEl.dataset.player;
+        const delta = parseInt(actEl.dataset.delta, 10) || 0;
+        const pl = state.players[pid];
+        if (!pl || !delta) return;
+        const lives = getPlayerLives(pl);
+        const nextCurrent = lives.current + delta;
+        if (nextCurrent < 0 || nextCurrent > lives.maxLives) return;
+        state.lifeAdjust = state.lifeAdjust || {};
+        state.lifeAdjustUpdatedAt = state.lifeAdjustUpdatedAt || {};
+        state.lifeAdjust[pid] = (Number(state.lifeAdjust[pid]) || 0) + delta;
+        state.lifeAdjustUpdatedAt[pid] = Date.now();
+        commitState();
       } else if (act === "toggle-drawer") {
         const pid = actEl.dataset.player;
         const d = actEl.dataset.drawer;

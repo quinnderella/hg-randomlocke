@@ -2363,3 +2363,33 @@ th.is-selected-col {
 .mult-chip.m-025 { background: rgba(6, 182, 212, 0.24); color: #a5f3fc; border: 1px solid rgba(6, 182, 212, 0.5); }
 .mult-chip.m-0 { background: rgba(99, 102, 241, 0.28); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, 0.55); }
 .mult-chip.m-1 { color: var(--color-subtle-foreground); }
+
+/* Discrete - / + Life Adjustment Controls */
+.lives-top-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.life-step-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--color-border);
+  background: var(--color-slot);
+  color: var(--color-muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.life-step-btn:hover:not(:disabled) {
+  background: var(--color-slot-hover);
+  border-color: var(--color-border-strong);
+  color: var(--color-foreground);
+}
