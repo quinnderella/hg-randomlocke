@@ -39,7 +39,7 @@ window.HG_MAP_DATA = {
     { id: "union_cave", name: "Cueva Unión", region: "johto", kind: "dungeon", x: 306, y: 330, locIds: [210], shapes: [{ type: "circle", cx: 306, cy: 330, r: 9 }] },
     { id: "whirl_islands", name: "Islas Remolino", region: "johto", kind: "dungeon", x: 147, y: 284, locIds: [218], shapes: [{ type: "circle", cx: 147, cy: 284, r: 9 }] },
     { id: "mt_mortar", name: "Mt. Mortero", region: "johto", kind: "dungeon", x: 306, y: 147, locIds: [216], shapes: [{ type: "circle", cx: 306, cy: 147, r: 9 }] },
-    { id: "dark_cave", name: "Cueva Oscura", region: "johto", kind: "dungeon", x: 375, y: 215, locIds: [220], shapes: [{ type: "circle", cx: 375, cy: 215, r: 9 }, { type: "circle", cx: 420, cy: 261, r: 9 }, { type: "circle", cx: 443, cy: 170, r: 9 }] },
+    { id: "dark_cave", name: "Cueva Oscura", region: "johto", kind: "dungeon", x: 375, y: 215, anchors: [{ x: 375, y: 215 }, { x: 420, y: 261 }, { x: 443, y: 170 }], locIds: [220], shapes: [{ type: "circle", cx: 375, cy: 215, r: 9 }, { type: "circle", cx: 420, cy: 261, r: 9 }, { type: "circle", cx: 443, cy: 170, r: 9 }] },
     { id: "ice_path", name: "Ruta Helada", region: "johto", kind: "dungeon", x: 468, y: 96, locIds: [217], shapes: [{ type: "rect", x: 446, y: 82, w: 46, h: 27, rx: 6 }] },
     { id: "tohjo_falls", name: "Cataratas Tohjo", region: "johto", kind: "dungeon", x: 514, y: 306, locIds: [223], shapes: [{ type: "circle", cx: 514, cy: 306, r: 9 }] },
     { id: "mt_silver", name: "Monte Plateado", region: "johto", kind: "dungeon", x: 556, y: 216, locIds: [137, 219], shapes: [{ type: "circle", cx: 556, cy: 216, r: 10 }] },

@@ -674,34 +674,42 @@
             </g>`;
         }
 
+        const anchors = node.anchors && node.anchors.length ? node.anchors : [{ x: node.x, y: node.y }];
+
         // GROUP MODE ("Todos (4)"): show crisp colored pips per trainer who captured on this route
         if (isAllMode) {
           const uniquePids = PLAYER_ORDER.filter((pid) => entries.some((e) => e.playerId === pid));
           const spacing = 9.5;
-          const startX = node.x - ((uniquePids.length - 1) * spacing) / 2;
-          const pipsMarkup = uniquePids
-            .map((pid, idx) => {
-              const pl = state.players[pid];
-              const pEntries = entries.filter((e) => e.playerId === pid);
-              const allDead = pEntries.every((e) => e.mon.status === "dead");
-              const cx = startX + idx * spacing;
+          const badgesHtml = anchors
+            .map((pt) => {
+              const startX = pt.x - ((uniquePids.length - 1) * spacing) / 2;
+              const pipsMarkup = uniquePids
+                .map((pid, idx) => {
+                  const pl = state.players[pid];
+                  const pEntries = entries.filter((e) => e.playerId === pid);
+                  const allDead = pEntries.every((e) => e.mon.status === "dead");
+                  const cx = startX + idx * spacing;
+                  return `
+                    <circle cx="${cx}" cy="${pt.y}" r="4.8" fill="${allDead ? "#451218" : pl.accent}" stroke="${allDead ? "#f87171" : "#090d16"}" stroke-width="1.4"/>
+                    ${allDead ? `<path d="M${cx - 2} ${pt.y - 2} l4 4 M${cx + 2} ${pt.y - 2} l-4 4" stroke="#fecaca" stroke-width="1.2" stroke-linecap="round"/>` : ""}`;
+                })
+                .join("");
               return `
-                <circle cx="${cx}" cy="${node.y}" r="4.8" fill="${allDead ? "#451218" : pl.accent}" stroke="${allDead ? "#f87171" : "#090d16"}" stroke-width="1.4"/>
-                ${allDead ? `<path d="M${cx - 2} ${node.y - 2} l4 4 M${cx + 2} ${node.y - 2} l-4 4" stroke="#fecaca" stroke-width="1.2" stroke-linecap="round"/>` : ""}`;
+                <g class="map-sprite-badge">
+                  <rect x="${startX - 7}" y="${pt.y - 7.5}" width="${(uniquePids.length - 1) * spacing + 14}" height="15" rx="7.5" fill="rgba(9,13,22,0.88)" stroke="${isSelected ? "#ffd166" : "rgba(245,185,66,0.65)"}" stroke-width="1.3"/>
+                  ${pipsMarkup}
+                </g>`;
             })
             .join("");
 
           return `
             <g class="map-node map-node-group ${isSelected ? "is-selected" : ""}" role="button" tabindex="0" data-action="select-map-node" data-node="${node.id}" aria-label="${escapeHtml(node.name)}: ${uniquePids.length} jugadores con captura">
               ${shapesMarkup}
-              <g class="map-sprite-badge">
-                <rect x="${startX - 7}" y="${node.y - 7.5}" width="${(uniquePids.length - 1) * spacing + 14}" height="15" rx="7.5" fill="rgba(9,13,22,0.88)" stroke="${isSelected ? "#ffd166" : "rgba(245,185,66,0.65)"}" stroke-width="1.3"/>
-                ${pipsMarkup}
-              </g>
+              ${badgesHtml}
             </g>`;
         }
 
-        // SINGLE PLAYER MODE: show Pokemon sprite centered on the route/city shape
+        // SINGLE PLAYER MODE: show Pokemon sprite centered on each anchor of the route/city/cave
         const mons = entries;
         const primaryMon = mons.find((m) => m.status !== "dead") || mons[0];
         const allDead = mons.every((m) => m.status === "dead");
@@ -709,27 +717,34 @@
         const ringColor = allDead ? "#f87171" : "#34d399";
         const fillBg = allDead ? "rgba(69,18,24,0.92)" : "rgba(11,28,36,0.92)";
         const half = spriteSize / 2;
-        const multiBadge =
-          mons.length > 1
-            ? `<circle cx="${node.x - ringRadius + 1}" cy="${node.y + ringRadius - 1}" r="5.5" fill="#f5b942" stroke="#0b0f19" stroke-width="1"/>
-               <text x="${node.x - ringRadius + 1}" y="${node.y + ringRadius + 1.8}" text-anchor="middle" fill="#0b0f19" font-size="7.5" font-weight="800" font-family="monospace">${mons.length}</text>`
-            : "";
+
+        const spritesHtml = anchors
+          .map((pt) => {
+            const multiBadge =
+              mons.length > 1
+                ? `<circle cx="${pt.x - ringRadius + 1}" cy="${pt.y + ringRadius - 1}" r="5.5" fill="#f5b942" stroke="#0b0f19" stroke-width="1"/>
+                   <text x="${pt.x - ringRadius + 1}" y="${pt.y + ringRadius + 1.8}" text-anchor="middle" fill="#0b0f19" font-size="7.5" font-weight="800" font-family="monospace">${mons.length}</text>`
+                : "";
+            return `
+              <g class="map-sprite-badge">
+                <circle cx="${pt.x}" cy="${pt.y}" r="${ringRadius}" fill="${fillBg}" stroke="${isSelected ? "#ffd166" : ringColor}" stroke-width="${isSelected ? 2.6 : 1.8}"/>
+                <image href="${getStaticSpriteUrl(primaryMon.speciesId, primaryMon.shiny)}" x="${pt.x - half}" y="${pt.y - half}" width="${spriteSize}" height="${spriteSize}" style="${allDead ? "filter:grayscale(1) opacity(0.85)" : ""}" preserveAspectRatio="xMidYMid meet"/>
+                ${
+                  allDead
+                    ? `<circle cx="${pt.x + ringRadius - 1}" cy="${pt.y - ringRadius + 1}" r="4.2" fill="#dc2626" stroke="#fff" stroke-width="1"/>
+                       <path d="M${pt.x + ringRadius - 3} ${pt.y - ringRadius - 1} l4 4 M${pt.x + ringRadius + 1} ${pt.y - ringRadius - 1} l-4 4" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`
+                    : `<circle cx="${pt.x + ringRadius - 1}" cy="${pt.y - ringRadius + 1}" r="4.2" fill="#10b981" stroke="#fff" stroke-width="1"/>
+                       <path d="M${pt.x + ringRadius - 3} ${pt.y - ringRadius + 1} l1.3 1.4 l2.7 -2.8" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`
+                }
+                ${multiBadge}
+              </g>`;
+          })
+          .join("");
 
         return `
           <g class="map-node ${allDead ? "map-node-dead" : "map-node-alive"} ${isSelected ? "is-selected" : ""}" role="button" tabindex="0" data-action="select-map-node" data-node="${node.id}" aria-label="${escapeHtml(node.name)}: Capturado ${escapeHtml(primaryMon.nickname)} (${escapeHtml(sp.name)})${allDead ? ", caído" : ""}">
             ${shapesMarkup}
-            <g class="map-sprite-badge">
-              <circle cx="${node.x}" cy="${node.y}" r="${ringRadius}" fill="${fillBg}" stroke="${isSelected ? "#ffd166" : ringColor}" stroke-width="${isSelected ? 2.6 : 1.8}"/>
-              <image href="${getStaticSpriteUrl(primaryMon.speciesId, primaryMon.shiny)}" x="${node.x - half}" y="${node.y - half}" width="${spriteSize}" height="${spriteSize}" style="${allDead ? "filter:grayscale(1) opacity(0.85)" : ""}" preserveAspectRatio="xMidYMid meet"/>
-              ${
-                allDead
-                  ? `<circle cx="${node.x + ringRadius - 1}" cy="${node.y - ringRadius + 1}" r="4.2" fill="#dc2626" stroke="#fff" stroke-width="1"/>
-                     <path d="M${node.x + ringRadius - 3} ${node.y - ringRadius - 1} l4 4 M${node.x + ringRadius + 1} ${node.y - ringRadius - 1} l-4 4" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`
-                  : `<circle cx="${node.x + ringRadius - 1}" cy="${node.y - ringRadius + 1}" r="4.2" fill="#10b981" stroke="#fff" stroke-width="1"/>
-                     <path d="M${node.x + ringRadius - 3} ${node.y - ringRadius + 1} l1.3 1.4 l2.7 -2.8" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`
-              }
-              ${multiBadge}
-            </g>
+            ${spritesHtml}
           </g>`;
       })
       .join("");
