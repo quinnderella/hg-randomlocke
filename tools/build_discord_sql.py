@@ -1,13 +1,16 @@
 """
 Generate the Supabase PostgreSQL pg_net trigger SQL for real-time Discord
-Webhook notifications (deaths, new route catches, failed routes, gym badges).
-Reads species, routes, and gym metadata directly from the dashboard data files.
+Webhook notifications in Spanish (Knekro streamer style).
+Alerts ONLY on:
+  - New route Pokemon capture (including Shiny celebration)
+  - Fallen Pokemon (Box 18) and manual life loss (-)
+  - Gym badge completed
+Omits failed-route alerts and player-connect alerts per user preference.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,7 +24,7 @@ GYMS_MAP = {
     "johto_6": {"leader": "Yasmina", "badge": "Medalla Mineral", "num": 6, "region": "Johto", "sprite": "jasmine"},
     "johto_7": {"leader": "Fredo", "badge": "Medalla Glaciar", "num": 7, "region": "Johto", "sprite": "pryce"},
     "johto_8": {"leader": "Débora", "badge": "Medalla Dragón", "num": 8, "region": "Johto", "sprite": "clair"},
-    "johto_league": {"leader": "Lance", "badge": "Campeón de la Liga Johto", "num": 9, "region": "Liga Johto", "sprite": "lance"},
+    "johto_league": {"leader": "Lance", "badge": "Liga Johto", "num": 9, "region": "Liga Johto", "sprite": "lance"},
     "kanto_1": {"leader": "Lt. Surge", "badge": "Medalla Trueno", "num": 9, "region": "Kanto", "sprite": "ltsurge"},
     "kanto_2": {"leader": "Sabrina", "badge": "Medalla Pantano", "num": 10, "region": "Kanto", "sprite": "sabrina"},
     "kanto_3": {"leader": "Misty", "badge": "Medalla Cascada", "num": 11, "region": "Kanto", "sprite": "misty"},
@@ -38,22 +41,17 @@ def build_sql(webhook_placeholder: str) -> str:
     gd = json.loads(gd_raw[gd_raw.index("window.HG_DATA = ") + 17 :].strip().rstrip(";"))
     species_map = {str(p["id"]): p["name"] for p in gd["pokemon"] if p}
 
-    md_raw = (ROOT / "js" / "map-data.js").read_text(encoding="utf-8")
-    route_map = dict(re.findall(r'id:\s*"([^"]+)",\s*name:\s*"([^"]+)"', md_raw))
-
     sp_json = json.dumps(species_map, ensure_ascii=False, separators=(",", ":")).replace("'", "''")
-    rt_json = json.dumps(route_map, ensure_ascii=False, separators=(",", ":")).replace("'", "''")
     gm_json = json.dumps(GYMS_MAP, ensure_ascii=False, separators=(",", ":")).replace("'", "''")
 
     return f"""-- ============================================================================
--- HeartGold Randomlocke · Discord Real-Time Notifications (Supabase pg_net)
--- Runs 24/7 inside Postgres with zero external servers and keeps your
--- Discord Webhook URL private (inaccessible to public/anon API roles).
+-- HeartGold Randomlocke · Alertas de Discord estilo Knekro (Supabase pg_net)
+-- Corre 24/7 dentro de Postgres sin servidor externo y protege tu Webhook URL
+-- en el esquema privado (inaccesible para la API pública/anon).
 -- ============================================================================
 
 create extension if not exists pg_net;
 
--- Private schema not exposed by Supabase Data API
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 
@@ -99,7 +97,6 @@ declare
   v_dash text;
   v_embeds jsonb := '[]'::jsonb;
   v_species jsonb := '{sp_json}'::jsonb;
-  v_routes jsonb := '{rt_json}'::jsonb;
   v_gyms jsonb := '{gm_json}'::jsonb;
   v_colors jsonb := '{{"charlie":16103746,"kaqui":3718648,"berzek":16007006,"koke":3462041}}'::jsonb;
   v_pid text;
@@ -125,14 +122,12 @@ declare
   v_old_was_dead boolean;
   v_badge text;
   v_gym jsonb;
-  v_fail_id text;
-  v_fail_name text;
-  v_old_fails jsonb;
-  v_new_fails jsonb;
   v_new_count int;
   v_old_sync text;
+  v_pick int;
+  v_msg text;
 begin
-  -- Never notify on Demo states
+  -- Nunca avisar en modo Demo
   if coalesce((NEW.state->>'isDemo')::boolean, false) then
     return NEW;
   end if;
@@ -164,32 +159,28 @@ begin
 
     v_lives_left := greatest(0, least(v_max_lives, v_max_lives - v_dead_cnt + v_new_adj));
 
-    -- 1) MANUAL LIFE LOSS (- button: wipe / released fallen Pokemon)
+    -- 1) VIDA PERDIDA MANUAL (- botón: wipe o caído liberado)
     if v_new_adj < v_old_adj then
+      v_pick := floor(random() * 3)::int;
+      v_msg := case v_pick
+        when 0 then format('¡Madre mía, chavales! **%s** se acaba de dejar %s vida(s) por el camino. ¡A espabilar, tío, que esto se complica!', v_pname, (v_old_adj - v_new_adj))
+        when 1 then format('¡Pero qué desastre, tío! **%s** pierde %s vida(s). Ojito que las vidas vuelan en el Randomlocke, eh...', v_pname, (v_old_adj - v_new_adj))
+        else format('F en el chat, chavales... **%s** palma %s vida(s) (wipe o caído liberado). ¡Qué sufrimiento!', v_pname, (v_old_adj - v_new_adj))
+      end;
       v_embeds := v_embeds || jsonb_build_object(
-        'title', format('💔 Vida perdida · %s', v_pname),
-        'description', format(
-          '**%s** perdió %s vida(s) (wipe o caído liberado).%s❤️ Vidas restantes: **%s / %s**',
-          v_pname, (v_old_adj - v_new_adj), E'\\n', v_lives_left, v_max_lives
-        ),
+        'title', format('💔 ¡Vida al hoyo! · %s', v_pname),
+        'description', format('%s%s❤️ Vidas restantes: **%s / %s**', v_msg, E'\\n', v_lives_left, v_max_lives),
         'color', 15158332,
         'url', v_dash
       );
     end if;
 
-    -- 2) POKEMON DEATHS (Box 18 / MUERTOS) & NEW ROUTE CATCHES
+    -- 2) MUERTES (Caja 18) Y NUEVAS CAPTURAS DE RUTA
+    -- (Si es la primera sincronización con un equipo ya empezado de >1 Pokémon, no spamea ni avisa conexión)
     v_old_sync := v_old_p->>'lastSyncAt';
     v_new_count := jsonb_array_length(coalesce(v_new_p->'pokemon', '[]'::jsonb));
 
-    if v_old_sync is null and v_new_count > 1 then
-      -- First sync with an already-started team: send 1 clean join summary instead of spamming
-      v_embeds := v_embeds || jsonb_build_object(
-        'title', format('🎮 %s se conectó al Randomlocke', v_pname),
-        'description', format('Sincronizó **%s Pokémon** · ❤️ **%s / %s** vidas.', v_new_count, v_lives_left, v_max_lives),
-        'color', v_pcolor,
-        'url', v_dash
-      );
-    else
+    if not (v_old_sync is null and v_new_count > 1) then
       for v_mon in select * from jsonb_array_elements(coalesce(v_new_p->'pokemon', '[]'::jsonb)) loop
         v_mon_pid := coalesce(v_mon->>'pid', v_mon->>'uid');
         v_sp_id := coalesce(v_mon->>'speciesId', '0');
@@ -215,14 +206,21 @@ begin
              and om->>'status' = 'dead'
         ) into v_old_was_dead;
 
-        -- 2a) Newly dead in Box 18
+        -- 2a) Pokémon caído en Caja 18
         if (v_mon->>'status') = 'dead' and not v_old_was_dead then
+          v_pick := floor(random() * 4)::int;
+          v_msg := case v_pick
+            when 0 then format('¡No me fastidies, tío! Se nos ha ido **%s** (%s · Nv.%s) de **%s**... F en el chat, chavales, qué pena más grande.', v_nick, v_sp_name, v_lv, v_pname)
+            when 1 then format('¡Madre mía, qué drama! **%s** (%s · Nv.%s) acaba de caer y va directo a la Caja 18 de **%s**. Un minuto de silencio, chavales.', v_nick, v_sp_name, v_lv, v_pname)
+            when 2 then format('¡Ay, pobrecillo! **%s** pierde a **%s** (%s · Nv.%s) en combate. Esto duele muchísimo, eh...', v_pname, v_nick, v_sp_name, v_lv)
+            else format('Qué desastre, chavales... **%s** (%s · Nv.%s) de **%s** no lo ha contado. Descansa en paz, crack.', v_nick, v_sp_name, v_lv, v_pname)
+          end;
           v_embeds := v_embeds || jsonb_build_object(
-            'title', format('🪦 ¡Pokémon caído! · %s', v_pname),
+            'title', format('🪦 ¡F en el chat! Ha caído %s · %s', v_nick, v_pname),
             'description', format(
-              '**%s** (%s · Nv.%s)%s ha caído en combate.%s❤️ Vidas restantes: **%s / %s**',
-              v_nick, v_sp_name, v_lv,
-              case when v_route is not null then format(' · *%s*', v_route) else '' end,
+              '%s%s%s❤️ Vidas restantes: **%s / %s**',
+              v_msg,
+              case when v_route is not null then format('%s📍 Capturado en: *%s*', E'\\n', v_route) else '' end,
               E'\\n',
               v_lives_left, v_max_lives
             ),
@@ -230,13 +228,24 @@ begin
             'thumbnail', jsonb_build_object('url', v_sprite),
             'url', v_dash
           );
-        -- 2b) Brand-new capture (first Pokemon of route / starter)
+        -- 2b) Primer Pokémon de ruta capturado (o Shiny)
         elsif not v_old_had_pid then
+          if v_shiny then
+            v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO, CHAVALES! ¡¡UN SHINY!! **%s** acaba de pillar a **%s** (%s · Nv.%s). ¡Esto es historia de Pokémon, tío!', v_pname, v_nick, v_sp_name, v_lv);
+          else
+            v_pick := floor(random() * 4)::int;
+            v_msg := case v_pick
+              when 0 then format('¡Ojito, chavales! **%s** acaba de cazar a **%s** (%s · Nv.%s). ¡Vaya bicharraco se ha llevado, eh!', v_pname, v_nick, v_sp_name, v_lv)
+              when 1 then format('¡Pero bueno! **%s** ficha a **%s** (%s · Nv.%s) para el equipo. Se vienen cositas...', v_pname, v_nick, v_sp_name, v_lv)
+              when 2 then format('A ver, a ver... **%s** atrapa a **%s** (%s · Nv.%s). ¡Ni tan mal, chavales, qué pintaza!', v_pname, v_nick, v_sp_name, v_lv)
+              else format('¡Qué barbaridad! **%s** se saca de la manga a **%s** (%s · Nv.%s). ¡A ver qué tal sale este bicho!', v_pname, v_nick, v_sp_name, v_lv)
+            end;
+          end if;
           v_embeds := v_embeds || jsonb_build_object(
-            'title', format('%s · %s', case when v_shiny then '✨ ¡SHINY CAPTURADO!' else '🎯 ¡Nueva captura!' end, v_pname),
+            'title', format('%s · %s', case when v_shiny then '✨ ¡¡SHINY, CHAVALES!!' else '🎯 ¡Ojito, nueva captura!' end, v_pname),
             'description', format(
-              '**%s** (%s · Nv.%s)%s',
-              v_nick, v_sp_name, v_lv,
+              '%s%s',
+              v_msg,
               case when v_route is not null then format('%s📍 Ruta: **%s**', E'\\n', v_route) else '' end
             ),
             'color', v_pcolor,
@@ -247,24 +256,7 @@ begin
       end loop;
     end if;
 
-    -- 3) FAILED FIRST ROUTE ENCOUNTER (marked in Map)
-    v_old_fails := coalesce(OLD.state->'failedRoutes'->v_pid, '[]'::jsonb);
-    v_new_fails := coalesce(NEW.state->'failedRoutes'->v_pid, '[]'::jsonb);
-    for v_fail_id in
-      select jsonb_array_elements_text(v_new_fails)
-      except
-      select jsonb_array_elements_text(v_old_fails)
-    loop
-      v_fail_name := coalesce(v_routes->>v_fail_id, v_fail_id);
-      v_embeds := v_embeds || jsonb_build_object(
-        'title', format('❌ Encuentro fallido · %s', v_pname),
-        'description', format('**%s** perdió el primer Pokémon de **%s** (ruta cerrada sin captura).', v_pname, v_fail_name),
-        'color', 16098851,
-        'url', v_dash
-      );
-    end loop;
-
-    -- 4) NEW GYM BADGE COMPLETED
+    -- 3) GIMNASIO COMPLETADO
     for v_badge in
       select jsonb_array_elements_text(coalesce(v_new_p->'badges', '[]'::jsonb))
       except
@@ -272,12 +264,15 @@ begin
     loop
       v_gym := v_gyms->v_badge;
       if v_gym is not null then
+        v_pick := floor(random() * 3)::int;
+        v_msg := case v_pick
+          when 0 then format('¡Vaya paliza, chavales! **%s** se ha pasado por la piedra a **%s** y se lleva la **%s** (%s). ¡Qué barbaridad!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
+          when 1 then format('¡Brutal, eh! **%s** acaba de tumbar a **%s** y ya tiene la **%s** en el bolsillo (%s). ¡Esto es cine!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
+          else format('¡A ver quién frena a **%s**! Victoria sobre **%s** y **%s** pa'' la saca (%s). ¡A seguir así, chavales!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
+        end;
         v_embeds := v_embeds || jsonb_build_object(
-          'title', format('🏅 ¡Gimnasio completado! · %s', v_pname),
-          'description', format(
-            '**%s** derrotó a **%s** y consiguió la **%s** (%s)!',
-            v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region'
-          ),
+          'title', format('🏅 ¡Gimnasio a la saca! · %s', v_pname),
+          'description', v_msg,
           'color', 16103746,
           'thumbnail', jsonb_build_object('url', format('https://play.pokemonshowdown.com/sprites/trainers/%s.png', v_gym->>'sprite')),
           'url', v_dash
@@ -286,13 +281,12 @@ begin
     end loop;
   end loop;
 
-  -- Send batched Discord Webhook embeds (max 10 per request per Discord API)
   if jsonb_array_length(v_embeds) > 0 then
     perform net.http_post(
       url := v_webhook,
       headers := '{{"Content-Type":"application/json"}}'::jsonb,
       body := jsonb_build_object(
-        'username', 'HeartGold Randomlocke',
+        'username', 'Knekro',
         'embeds', (select jsonb_agg(e) from (select value as e from jsonb_array_elements(v_embeds) limit 10) sub)
       )
     );
@@ -317,7 +311,7 @@ create trigger trg_locke_rooms_discord
 def main() -> None:
     pub_sql = build_sql("PEGA_AQUI_TU_DISCORD_WEBHOOK_URL")
     (ROOT / "supabase" / "discord_webhook.sql").write_text(pub_sql, encoding="utf-8")
-    print("Wrote public template supabase/discord_webhook.sql")
+    print("Wrote public Knekro template supabase/discord_webhook.sql")
 
 
 if __name__ == "__main__":
