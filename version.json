@@ -1,5 +1,6 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "downloadUrl": "https://github.com/quinnderella/hg-randomlocke/releases/latest/download/HGLockeSync.exe",
-  "notes": "Versión inicial estable con sincronización automática de melonDS, mapa de capturas, Caja 18 y auto-actualización."
+  "sha256": "b61fa2c51e2861b6312ac1e35dde9af1b97dac8f28483dfab98c8eb807ef7eba",
+  "notes": "Lectura en vivo desde la RAM de melonDS (actualiza capturas, HP, medallas y Caja 18 al instante sin guardar, con respaldo automatico de .sav) + fix de nombres con espacios/emojis."
 }

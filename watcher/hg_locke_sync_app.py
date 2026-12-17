@@ -26,6 +26,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 from typing import Any
 
+from melonds_ram import MelonDSLiveReader
 from sav_sync import (
     PLAYER_DEFAULTS,
     load_embedded_gamedata,
@@ -33,7 +34,7 @@ from sav_sync import (
     push_player_to_supabase,
 )
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP_TITLE = f"HGLockeSync · melonDS · v{APP_VERSION}"
 DEFAULT_UPDATE_MANIFEST_URL = "https://quinnderella.github.io/hg-randomlocke/version.json"
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -232,6 +233,7 @@ def load_initial_settings() -> dict[str, Any]:
         "playerId": "charlie",
         "savPath": "",
         "box18IsDead": True,
+        "liveRamEnabled": True,
         "backgroundEnabled": True,
         "supabaseUrl": "",
         "supabaseAnonKey": "",
@@ -252,7 +254,7 @@ def load_initial_settings() -> dict[str, Any]:
         try:
             data = json.loads(user_cfg.read_text(encoding="utf-8"))
             for k, v in data.items():
-                if v not in (None, "") or k in ("savPath", "box18IsDead", "backgroundEnabled"):
+                if v not in (None, "") or k in ("savPath", "box18IsDead", "liveRamEnabled", "backgroundEnabled"):
                     defaults[k] = v
         except Exception:
             pass
@@ -314,6 +316,30 @@ def try_write_local_bridge(player_id: str, parsed: dict[str, Any]) -> bool:
     return False
 
 
+def compute_snapshot_fingerprint(parsed: dict[str, Any]) -> str:
+    """Stable content hash of badges + all Pokemon (excludes playTime churn)."""
+    canonical = {
+        "badges": parsed.get("badges", []),
+        "pokemon": [
+            (
+                m.get("pid"),
+                m.get("speciesId"),
+                m.get("nickname"),
+                m.get("level"),
+                m.get("hpCurrent"),
+                m.get("hpMax"),
+                m.get("status"),
+                m.get("itemId"),
+                m.get("moves"),
+                m.get("route"),
+                m.get("shiny"),
+            )
+            for m in parsed.get("allPokemon", [])
+        ],
+    }
+    return hashlib.sha256(json.dumps(canonical, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
 # ============================
 # HEADLESS BACKGROUND DAEMON (--background)
 # ============================
@@ -335,8 +361,11 @@ def run_headless_background_daemon() -> None:
     pid_file.write_text(str(os.getpid()), encoding="utf-8")
 
     gamedata = load_embedded_gamedata(get_bundle_dir())
+    ram_reader = MelonDSLiveReader()
     last_mtime = 0.0
-    last_hash: str | None = None
+    last_sav_hash: str | None = None
+    last_fp: str | None = None
+    last_push_ts = 0.0
     last_player: str | None = None
 
     try:
@@ -350,12 +379,28 @@ def run_headless_background_daemon() -> None:
 
             sav_str = str(cfg.get("savPath") or "").strip()
             player_id = str(cfg.get("playerId") or "charlie")
+            box18_dead = bool(cfg.get("box18IsDead", True))
+            live_ram = bool(cfg.get("liveRamEnabled", True))
             if player_id != last_player:
-                last_hash = None
+                last_sav_hash = None
+                last_fp = None
                 last_mtime = 0.0
                 last_player = player_id
 
-            if sav_str:
+            parsed: dict[str, Any] | None = None
+            from_ram = False
+
+            # 1) Primary: live melonDS RAM (instant updates without saving)
+            if live_ram:
+                try:
+                    parsed = ram_reader.read_live_save(gamedata, box18_is_dead=box18_dead)
+                    if parsed is not None:
+                        from_ram = True
+                except Exception:
+                    parsed = None
+
+            # 2) Fallback: .sav file watcher when melonDS is closed or on title screen
+            if not from_ram and sav_str:
                 p = Path(sav_str)
                 if p.exists() and p.is_file():
                     try:
@@ -365,19 +410,27 @@ def run_headless_background_daemon() -> None:
                             raw = p.read_bytes()
                             digest = hashlib.sha256(raw).hexdigest()
                             last_mtime = p.stat().st_mtime
-                            if digest != last_hash:
-                                parsed = parse_hgss_save(
-                                    raw, gamedata, box18_is_dead=bool(cfg.get("box18IsDead", True))
-                                )
-                                try_write_local_bridge(player_id, parsed)
-                                sb_url = str(cfg.get("supabaseUrl") or "").strip()
-                                sb_key = str(cfg.get("supabaseAnonKey") or "").strip()
-                                room_id = str(cfg.get("roomId") or "hg-johto-locke").strip()
-                                if sb_url and sb_key:
-                                    push_player_to_supabase(sb_url, sb_key, room_id, player_id, parsed)
-                                last_hash = digest
+                            if digest != last_sav_hash:
+                                parsed = parse_hgss_save(raw, gamedata, box18_is_dead=box18_dead)
+                                last_sav_hash = digest
                     except Exception:
-                        pass
+                        parsed = None
+
+            if parsed is not None:
+                try:
+                    fp = compute_snapshot_fingerprint(parsed)
+                    now_ts = time.time()
+                    if fp != last_fp and (now_ts - last_push_ts >= 2.0 or not from_ram):
+                        try_write_local_bridge(player_id, parsed)
+                        sb_url = str(cfg.get("supabaseUrl") or "").strip()
+                        sb_key = str(cfg.get("supabaseAnonKey") or "").strip()
+                        room_id = str(cfg.get("roomId") or "hg-johto-locke").strip()
+                        if sb_url and sb_key:
+                            push_player_to_supabase(sb_url, sb_key, room_id, player_id, parsed)
+                        last_fp = fp
+                        last_push_ts = now_ts
+                except Exception:
+                    pass
 
             for _ in range(15):
                 if stop_flag.exists():
@@ -504,23 +557,25 @@ class HGLockeSyncApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title(APP_TITLE)
-        self.root.geometry("485x510")
-        self.root.minsize(465, 490)
+        self.root.geometry("485x540")
+        self.root.minsize(465, 515)
         self.root.configure(bg="#0b101b")
 
         self.gamedata = load_embedded_gamedata(get_bundle_dir())
+        self.ram_reader = MelonDSLiveReader()
         self.cfg = load_initial_settings()
 
         self.player_var = tk.StringVar(value=self.cfg.get("playerId", "charlie"))
         self.sav_var = tk.StringVar(value=self.cfg.get("savPath", ""))
         self.box18_var = tk.BooleanVar(value=bool(self.cfg.get("box18IsDead", True)))
+        self.live_ram_var = tk.BooleanVar(value=bool(self.cfg.get("liveRamEnabled", True)))
 
         self.url_var = tk.StringVar(value=self.cfg.get("supabaseUrl", ""))
         self.key_var = tk.StringVar(value=self.cfg.get("supabaseAnonKey", ""))
         self.room_var = tk.StringVar(value=self.cfg.get("roomId", "hg-johto-locke"))
 
         self.bg_badge_var = tk.StringVar(value="")
-        self.status_var = tk.StringVar(value="Elige tu nombre y tu archivo .sav de melonDS.")
+        self.status_var = tk.StringVar(value="Elige tu nombre. Detecta melonDS en vivo o tu archivo .sav.")
         self.summary_var = tk.StringVar(value="Esperando partida...")
         self.update_btn_var = tk.StringVar(value="⬆️ Buscar Update")
         self.pending_update: dict[str, Any] | None = None
@@ -528,6 +583,8 @@ class HGLockeSyncApp:
         self.cloud_visible = False
 
         self.last_hash: str | None = None
+        self.last_fp: str | None = None
+        self.last_push_ts: float = 0.0
         self.last_mtime: float = 0.0
         self.stop_event = threading.Event()
 
@@ -637,6 +694,19 @@ class HGLockeSyncApp:
             pady=4,
             cursor="hand2",
         ).pack(side="right")
+
+        tk.Checkbutton(
+            s_frame,
+            text="⚡ Leer RAM de melonDS en vivo (actualiza al instante sin guardar)",
+            variable=self.live_ram_var,
+            command=self._on_player_or_rule_changed,
+            bg=card,
+            fg="#6ee7b7",
+            selectcolor="#0b111d",
+            activebackground=card,
+            activeforeground="#6ee7b7",
+            font=("Segoe UI", 8, "bold"),
+        ).pack(anchor="w")
 
         tk.Checkbutton(
             s_frame,
@@ -797,8 +867,8 @@ class HGLockeSyncApp:
 
     def _enable_background_and_close(self) -> None:
         sav = self.sav_var.get().strip()
-        if not sav or not Path(sav).exists():
-            messagebox.showwarning(APP_TITLE, "Primero selecciona tu archivo .sav de melonDS.")
+        if not self.live_ram_var.get() and (not sav or not Path(sav).exists()):
+            messagebox.showwarning(APP_TITLE, "Activa la lectura en vivo de melonDS o selecciona tu archivo .sav.")
             return
         self.cfg["backgroundEnabled"] = True
         self._save_current_cfg(background_enabled=True)
@@ -834,11 +904,11 @@ class HGLockeSyncApp:
     def _toggle_cloud_panel(self) -> None:
         self.cloud_visible = not self.cloud_visible
         if self.cloud_visible:
-            self.root.geometry("485x625")
+            self.root.geometry("485x655")
             self.cloud_frame.pack(fill="x", padx=18, pady=(8, 10))
         else:
             self.cloud_frame.pack_forget()
-            self.root.geometry("485x510")
+            self.root.geometry("485x540")
 
     def _browse_sav(self) -> None:
         chosen = filedialog.askopenfilename(
@@ -867,6 +937,7 @@ class HGLockeSyncApp:
             "playerId": self.player_var.get(),
             "savPath": self.sav_var.get().strip(),
             "box18IsDead": self.box18_var.get(),
+            "liveRamEnabled": self.live_ram_var.get(),
             "backgroundEnabled": background_enabled,
             "supabaseUrl": self.url_var.get().strip(),
             "supabaseAnonKey": self.key_var.get().strip(),
@@ -963,33 +1034,59 @@ class HGLockeSyncApp:
 
     def _force_sync(self) -> None:
         self.last_hash = None
+        self.last_fp = None
+        self.last_push_ts = 0.0
         self.last_mtime = 0.0
 
     def _preview_watch_loop(self) -> None:
         while not self.stop_event.is_set():
-            sav_path_str = self.sav_var.get().strip()
-            if sav_path_str:
-                p = Path(sav_path_str)
-                if p.exists() and p.is_file():
-                    try:
-                        mtime = p.stat().st_mtime
-                        if mtime != self.last_mtime:
-                            time.sleep(0.45)
-                            raw = p.read_bytes()
-                            digest = hashlib.sha256(raw).hexdigest()
-                            self.last_mtime = p.stat().st_mtime
-                            if digest != self.last_hash:
-                                self._process_save_bytes(raw, digest)
-                    except Exception as exc:
-                        self.root.after(0, lambda msg=str(exc): self.status_var.set(f"⚠️ Error leyendo .sav: {msg}"))
-                else:
-                    self.root.after(0, lambda: self.status_var.set("⚠️ No se encuentra el archivo .sav seleccionado."))
+            parsed: dict[str, Any] | None = None
+            src_label = ".sav"
+            from_ram = False
+
+            if self.live_ram_var.get():
+                try:
+                    parsed = self.ram_reader.read_live_save(self.gamedata, box18_is_dead=self.box18_var.get())
+                    if parsed is not None:
+                        from_ram = True
+                        src_label = parsed.get("source", "RAM")
+                except Exception:
+                    parsed = None
+
+            if not from_ram:
+                sav_path_str = self.sav_var.get().strip()
+                if sav_path_str:
+                    p = Path(sav_path_str)
+                    if p.exists() and p.is_file():
+                        try:
+                            mtime = p.stat().st_mtime
+                            if mtime != self.last_mtime:
+                                time.sleep(0.45)
+                                raw = p.read_bytes()
+                                digest = hashlib.sha256(raw).hexdigest()
+                                self.last_mtime = p.stat().st_mtime
+                                if digest != self.last_hash:
+                                    parsed = parse_hgss_save(raw, self.gamedata, box18_is_dead=self.box18_var.get())
+                                    self.last_hash = digest
+                        except Exception as exc:
+                            self.root.after(0, lambda msg=str(exc): self.status_var.set(f"⚠️ Error leyendo .sav: {msg}"))
+                    else:
+                        self.root.after(0, lambda: self.status_var.set("⚠️ No se encuentra el archivo .sav seleccionado."))
+
+            if parsed is not None:
+                try:
+                    fp = compute_snapshot_fingerprint(parsed)
+                    now_ts = time.time()
+                    if fp != self.last_fp and (now_ts - self.last_push_ts >= 2.0 or not from_ram):
+                        self._publish_parsed(parsed, fp, src_label)
+                except Exception as exc:
+                    self.root.after(0, lambda msg=str(exc): self.status_var.set(f"⚠️ Error sincronizando: {msg}"))
+
             self.root.after(0, self._refresh_bg_status_badge)
             time.sleep(1.5)
 
-    def _process_save_bytes(self, raw: bytes, digest: str) -> None:
+    def _publish_parsed(self, parsed: dict[str, Any], fp: str, src_label: str) -> None:
         player_id = self.player_var.get()
-        parsed = parse_hgss_save(raw, self.gamedata, box18_is_dead=self.box18_var.get())
         lives_left = max(0, 15 - len(parsed["dead"]))
         team_names = ", ".join(f"{m['nickname']} (Nv.{m['level']})" for m in parsed["party"]) or "Sin equipo"
 
@@ -1000,16 +1097,17 @@ class HGLockeSyncApp:
         wrote_local = try_write_local_bridge(player_id, parsed)
         if sb_url and sb_key:
             push_player_to_supabase(sb_url, sb_key, room_id, player_id, parsed)
-            mode_str = f"Nube ({room_id})"
+            mode_str = f"{src_label} → {room_id}"
         elif wrote_local:
-            mode_str = "Modo Local"
+            mode_str = f"{src_label} (Local)"
         else:
-            mode_str = "Leído"
+            mode_str = src_label
 
-        self.last_hash = digest
+        self.last_fp = fp
+        self.last_push_ts = time.time()
         now_hms = time.strftime("%H:%M:%S")
         p_label = PLAYER_DEFAULTS[player_id]["name"]
-        self.root.after(0, lambda: self.status_var.set(f"🟢 Sincronizado {now_hms} como {p_label} · {mode_str}"))
+        self.root.after(0, lambda: self.status_var.set(f"🟢 En vivo {now_hms} como {p_label} · {mode_str}"))
         self.root.after(
             0,
             lambda: self.summary_var.set(
@@ -1021,7 +1119,7 @@ class HGLockeSyncApp:
     def _on_close(self) -> None:
         if get_user_config_path().exists():
             self._save_current_cfg()
-            if self.cfg.get("backgroundEnabled") and self.sav_var.get().strip() and is_startup_registered():
+            if self.cfg.get("backgroundEnabled") and is_startup_registered():
                 spawn_background_watcher()
         self.stop_event.set()
         self.root.destroy()
