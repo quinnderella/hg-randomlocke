@@ -1,11 +1,10 @@
 """
 Generate the Supabase PostgreSQL pg_net trigger SQL for real-time Discord
 Webhook notifications in Spanish (Knekro streamer style).
-Alerts ONLY on:
-  - New route Pokemon capture (including Shiny celebration)
-  - Fallen Pokemon (Box 18) and manual life loss (-)
-  - Gym badge completed
-Omits failed-route alerts and player-connect alerts per user preference.
+- Groups multiple catches or deaths from the same save into ONE compact embed
+  per player (zero spam), showing the highest-level (or shiny) Pokemon sprite.
+- Alerts ONLY on: route captures (with Shiny hype), fallen Pokemon / manual life
+  loss, and gym badges completed.
 """
 
 from __future__ import annotations
@@ -46,8 +45,8 @@ def build_sql(webhook_placeholder: str) -> str:
 
     return f"""-- ============================================================================
 -- HeartGold Randomlocke · Alertas de Discord estilo Knekro (Supabase pg_net)
--- Corre 24/7 dentro de Postgres sin servidor externo y protege tu Webhook URL
--- en el esquema privado (inaccesible para la API pública/anon).
+-- Agrupa capturas y muertes múltiples de un mismo guardado en 1 sola tarjeta
+-- compacta (mostrando el sprite del Pokémon Shiny o de mayor nivel).
 -- ============================================================================
 
 create extension if not exists pg_net;
@@ -94,7 +93,6 @@ set search_path = private, public, net
 as $$
 declare
   v_webhook text;
-  v_dash text;
   v_embeds jsonb := '[]'::jsonb;
   v_species jsonb := '{sp_json}'::jsonb;
   v_gyms jsonb := '{gm_json}'::jsonb;
@@ -114,7 +112,7 @@ declare
   v_sp_id text;
   v_sp_name text;
   v_nick text;
-  v_lv text;
+  v_lv_int int;
   v_route text;
   v_sprite text;
   v_shiny boolean;
@@ -126,14 +124,33 @@ declare
   v_old_sync text;
   v_pick int;
   v_msg text;
+  -- Per-player batch accumulators (1 compact embed per save)
+  v_catch_cnt int;
+  v_catch_lines text;
+  v_catch_any_shiny boolean;
+  v_catch_top_score int;
+  v_catch_top_sprite text;
+  v_catch_single_nick text;
+  v_catch_single_sp text;
+  v_catch_single_lv int;
+  v_catch_single_route text;
+  v_dead_new_cnt int;
+  v_dead_lines text;
+  v_dead_top_lv int;
+  v_dead_top_sprite text;
+  v_dead_single_nick text;
+  v_dead_single_sp text;
+  v_dead_single_lv int;
+  v_dead_single_route text;
+  v_score int;
 begin
   -- Nunca avisar en modo Demo
   if coalesce((NEW.state->>'isDemo')::boolean, false) then
     return NEW;
   end if;
 
-  select webhook_url, dashboard_url
-    into v_webhook, v_dash
+  select webhook_url
+    into v_webhook
     from private.discord_config
    where room_id = NEW.room_id;
 
@@ -168,16 +185,26 @@ begin
         else format('F en el chat... **%s** palma %s vida(s) (wipe o caído liberado). ¡Qué sufrimiento!', v_pname, (v_old_adj - v_new_adj))
       end;
       v_embeds := v_embeds || jsonb_build_object(
-        'title', format('💔 ¡Vida al hoyo! · %s', v_pname),
+        'title', format('💔 Vida perdida · %s', v_pname),
         'description', format('%s%s❤️ Vidas restantes: **%s / %s**', v_msg, E'\\n', v_lives_left, v_max_lives),
         'color', 15158332
       );
     end if;
 
-    -- 2) MUERTES (Caja 18) Y NUEVAS CAPTURAS DE RUTA
-    -- (Si es la primera sincronización con un equipo ya empezado de >1 Pokémon, no spamea ni avisa conexión)
+    -- 2) ACUMULAR NUEVAS CAPTURAS Y MUERTES DEL GUARDADO (1 tarjeta compacta por categoría)
     v_old_sync := v_old_p->>'lastSyncAt';
     v_new_count := jsonb_array_length(coalesce(v_new_p->'pokemon', '[]'::jsonb));
+
+    v_catch_cnt := 0;
+    v_catch_lines := '';
+    v_catch_any_shiny := false;
+    v_catch_top_score := -1;
+    v_catch_top_sprite := null;
+
+    v_dead_new_cnt := 0;
+    v_dead_lines := '';
+    v_dead_top_lv := -1;
+    v_dead_top_sprite := null;
 
     if not (v_old_sync is null and v_new_count > 1) then
       for v_mon in select * from jsonb_array_elements(coalesce(v_new_p->'pokemon', '[]'::jsonb)) loop
@@ -185,7 +212,7 @@ begin
         v_sp_id := coalesce(v_mon->>'speciesId', '0');
         v_sp_name := coalesce(v_species->>v_sp_id, '#' || v_sp_id);
         v_nick := private.clean_gen4_nick(v_mon->>'nickname');
-        v_lv := coalesce(v_mon->>'level', '?');
+        v_lv_int := coalesce((v_mon->>'level')::int, 1);
         v_route := nullif(trim(coalesce(v_mon->>'route', '')), '');
         v_shiny := coalesce((v_mon->>'shiny')::boolean, false);
         v_sprite := format(
@@ -205,52 +232,122 @@ begin
              and om->>'status' = 'dead'
         ) into v_old_was_dead;
 
-        -- 2a) Pokémon caído en Caja 18
+        -- 2a) Caído en Caja 18
         if (v_mon->>'status') = 'dead' and not v_old_was_dead then
-          v_pick := floor(random() * 4)::int;
-          v_msg := case v_pick
-            when 0 then format('¡No me fastidies, tío! Se nos ha ido **%s** (%s · Nv.%s) de **%s**... Directo pal mondongo y a la Caja 18. F en el chat.', v_nick, v_sp_name, v_lv, v_pname)
-            when 1 then format('¡Me cago en la leche! **%s** pierde a **%s** (%s · Nv.%s) en combate. Ni IlloJuan la lía así, macho... qué pena más grande.', v_pname, v_nick, v_sp_name, v_lv)
-            when 2 then format('¡Ay, pobrecillo! **%s** (%s · Nv.%s) de **%s** ha caído. Un minuto de silencio, que esto duele muchísimo, eh.', v_nick, v_sp_name, v_lv, v_pname)
-            else format('Qué desastre, tío... **%s** (%s · Nv.%s) de **%s** no lo ha contado. Descansa en paz, crack.', v_nick, v_sp_name, v_lv, v_pname)
-          end;
-          v_embeds := v_embeds || jsonb_build_object(
-            'title', format('🪦 ¡F en el chat! Ha caído %s · %s', v_nick, v_pname),
-            'description', format(
-              '%s%s%s❤️ Vidas restantes: **%s / %s**',
-              v_msg,
-              case when v_route is not null then format('%s📍 Capturado en: *%s*', E'\\n', v_route) else '' end,
-              E'\\n',
-              v_lives_left, v_max_lives
-            ),
-            'color', 15158332,
-            'thumbnail', jsonb_build_object('url', v_sprite)
+          v_dead_new_cnt := v_dead_new_cnt + 1;
+          v_dead_lines := v_dead_lines || format(
+            '%s• **%s** (%s · Nv.%s)%s',
+            case when v_dead_new_cnt > 1 then E'\\n' else '' end,
+            v_nick, v_sp_name, v_lv_int,
+            case when v_route is not null then format(' — *%s*', v_route) else '' end
           );
-        -- 2b) Primer Pokémon de ruta capturado (o Shiny)
-        elsif not v_old_had_pid then
-          if v_shiny then
-            v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO! ¡¡UN SHINY!! **%s** acaba de pillar a **%s** (%s · Nv.%s). ¡Llama a IlloJuan ahora mismo que esto es historia de Pokémon, tío!', v_pname, v_nick, v_sp_name, v_lv);
-          else
-            v_pick := floor(random() * 4)::int;
-            v_msg := case v_pick
-              when 0 then format('¡Ojito! **%s** acaba de cazar a **%s** (%s · Nv.%s). ¡Vaya bicharraco! Que se lo enseñen a IlloJuan, que se va a quedar loco.', v_pname, v_nick, v_sp_name, v_lv)
-              when 1 then format('¡Pero bueno! **%s** ficha a **%s** (%s · Nv.%s) para el equipo. Ni tan mal, ¿eh? Se vienen cositas.', v_pname, v_nick, v_sp_name, v_lv)
-              when 2 then format('A ver, a ver... **%s** atrapa a **%s** (%s · Nv.%s). Esto huele a buen mondongo, tío.', v_pname, v_nick, v_sp_name, v_lv)
-              else format('¡Qué barbaridad! **%s** se saca de la manga a **%s** (%s · Nv.%s). ¡A ver qué tal sale este bicho!', v_pname, v_nick, v_sp_name, v_lv)
-            end;
+          if v_lv_int > v_dead_top_lv then
+            v_dead_top_lv := v_lv_int;
+            v_dead_top_sprite := v_sprite;
           end if;
-          v_embeds := v_embeds || jsonb_build_object(
-            'title', format('%s · %s', case when v_shiny then '✨ ¡¡UN SHINY!!' else '🎯 ¡Ojito, nueva captura!' end, v_pname),
-            'description', format(
-              '%s%s',
-              v_msg,
-              case when v_route is not null then format('%s📍 Ruta: **%s**', E'\\n', v_route) else '' end
-            ),
-            'color', v_pcolor,
-            'thumbnail', jsonb_build_object('url', v_sprite)
+          v_dead_single_nick := v_nick;
+          v_dead_single_sp := v_sp_name;
+          v_dead_single_lv := v_lv_int;
+          v_dead_single_route := v_route;
+
+        -- 2b) Nueva captura de ruta (o starter / shiny)
+        elsif not v_old_had_pid then
+          v_catch_cnt := v_catch_cnt + 1;
+          if v_shiny then
+            v_catch_any_shiny := true;
+          end if;
+          v_catch_lines := v_catch_lines || format(
+            '%s• %s**%s** (%s · Nv.%s)%s',
+            case when v_catch_cnt > 1 then E'\\n' else '' end,
+            case when v_shiny then '✨ ' else '' end,
+            v_nick, v_sp_name, v_lv_int,
+            case when v_route is not null then format(' — *%s*', v_route) else '' end
           );
+          -- Priorizar sprite de Shiny y luego el de mayor nivel
+          v_score := v_lv_int + case when v_shiny then 1000 else 0 end;
+          if v_score > v_catch_top_score then
+            v_catch_top_score := v_score;
+            v_catch_top_sprite := v_sprite;
+          end if;
+          v_catch_single_nick := v_nick;
+          v_catch_single_sp := v_sp_name;
+          v_catch_single_lv := v_lv_int;
+          v_catch_single_route := v_route;
         end if;
       end loop;
+    end if;
+
+    -- Emitir 1 sola tarjeta compacta de capturas si hubo >= 1
+    if v_catch_cnt = 1 then
+      if v_catch_any_shiny then
+        v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO! ¡¡UN SHINY!! **%s** acaba de pillar a **%s** (%s · Nv.%s). ¡Llama a IlloJuan ahora mismo que esto es historia de Pokémon, tío!', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv);
+      else
+        v_pick := floor(random() * 4)::int;
+        v_msg := case v_pick
+          when 0 then format('**%s** acaba de cazar a **%s** (%s · Nv.%s). ¡Vaya bicharraco! Que se lo enseñen a IlloJuan, que se va a quedar loco.', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv)
+          when 1 then format('¡Pero bueno! **%s** ficha a **%s** (%s · Nv.%s) para el equipo. Ni tan mal, ¿eh? Se vienen cositas.', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv)
+          when 2 then format('A ver, a ver... **%s** atrapa a **%s** (%s · Nv.%s). Esto huele a buen mondongo, tío.', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv)
+          else format('¡Qué barbaridad! **%s** se saca de la manga a **%s** (%s · Nv.%s). A ver qué tal sale este bicho.', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv)
+        end;
+      end if;
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('%s · %s', case when v_catch_any_shiny then '✨ ¡¡UN SHINY!!' else '🎯 Nueva captura' end, v_pname),
+        'description', format(
+          '%s%s',
+          v_msg,
+          case when v_catch_single_route is not null then format('%s📍 Ruta: **%s**', E'\\n', v_catch_single_route) else '' end
+        ),
+        'color', v_pcolor,
+        'thumbnail', jsonb_build_object('url', v_catch_top_sprite)
+      );
+    elsif v_catch_cnt > 1 then
+      if v_catch_any_shiny then
+        v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO! **%s** se lleva **%s Pokémon** (¡con SHINY incluido!). ¡Llama a IlloJuan ahora mismo, tío!', v_pname, v_catch_cnt);
+      else
+        v_pick := floor(random() * 3)::int;
+        v_msg := case v_pick
+          when 0 then format('¡Pero bueno! **%s** viene desatado y se lleva **%s fichajes** de golpe. Esto huele a buen mondongo, tío:', v_pname, v_catch_cnt)
+          when 1 then format('¡Qué barbaridad! **%s** acaba de atrapar **%s bichos** del tirón. Que se lo enseñen a IlloJuan, que se va a quedar loco:', v_pname, v_catch_cnt)
+          else format('A ver, a ver... **%s** suma **%s Pokémon** nuevos al equipo. Ni tan mal, ¿eh?:', v_pname, v_catch_cnt)
+        end;
+      end if;
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('%s · %s', case when v_catch_any_shiny then format('✨ %s capturas (¡SHINY!)', v_catch_cnt) else format('🎯 %s nuevas capturas', v_catch_cnt) end, v_pname),
+        'description', format('%s%s%s', v_msg, E'\\n\\n', v_catch_lines),
+        'color', v_pcolor,
+        'thumbnail', jsonb_build_object('url', v_catch_top_sprite)
+      );
+    end if;
+
+    -- Emitir 1 sola tarjeta compacta de caídos si hubo >= 1
+    if v_dead_new_cnt = 1 then
+      v_pick := floor(random() * 4)::int;
+      v_msg := case v_pick
+        when 0 then format('¡No me fastidies, tío! Se nos ha ido **%s** (%s · Nv.%s) de **%s**... Directo pal mondongo y a la Caja 18. F en el chat.', v_dead_single_nick, v_dead_single_sp, v_dead_single_lv, v_pname)
+        when 1 then format('¡Me cago en la leche! **%s** pierde a **%s** (%s · Nv.%s) en combate. Ni IlloJuan la lía así, macho... qué pena más grande.', v_pname, v_dead_single_nick, v_dead_single_sp, v_dead_single_lv)
+        when 2 then format('¡Ay, pobrecillo! **%s** (%s · Nv.%s) de **%s** ha caído. Un minuto de silencio, que esto duele muchísimo, eh.', v_dead_single_nick, v_dead_single_sp, v_dead_single_lv, v_pname)
+        else format('Qué desastre, tío... **%s** (%s · Nv.%s) de **%s** no lo ha contado. Descansa en paz, crack.', v_dead_single_nick, v_dead_single_sp, v_dead_single_lv, v_pname)
+      end;
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('🪦 Ha caído %s · %s', v_dead_single_nick, v_pname),
+        'description', format(
+          '%s%s%s❤️ Vidas restantes: **%s / %s**',
+          v_msg,
+          case when v_dead_single_route is not null then format('%s📍 Capturado en: *%s*', E'\\n', v_dead_single_route) else '' end,
+          E'\\n',
+          v_lives_left, v_max_lives
+        ),
+        'color', 15158332,
+        'thumbnail', jsonb_build_object('url', v_dead_top_sprite)
+      );
+    elsif v_dead_new_cnt > 1 then
+      v_msg := format('¡Me cago en la leche, qué masacre! **%s** acaba de mandar **%s Pokémon** directos pal mondongo y a la Caja 18. Ni IlloJuan monta un drama así, macho:', v_pname, v_dead_new_cnt);
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('🪦 %s Pokémon caídos · %s', v_dead_new_cnt, v_pname),
+        'description', format('%s%s%s%s%s❤️ Vidas restantes: **%s / %s**', v_msg, E'\\n\\n', v_dead_lines, E'\\n\\n', '', v_lives_left, v_max_lives),
+        'color', 15158332,
+        'thumbnail', jsonb_build_object('url', v_dead_top_sprite)
+      );
     end if;
 
     -- 3) GIMNASIO COMPLETADO
@@ -268,7 +365,7 @@ begin
           else format('¡Qué barbaridad! **%s** revienta a **%s** y **%s** pa'' la saca (%s). ¡Mondongo puro y duro!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
         end;
         v_embeds := v_embeds || jsonb_build_object(
-          'title', format('🏅 ¡Gimnasio a la saca! · %s', v_pname),
+          'title', format('🏅 Gimnasio completado · %s', v_pname),
           'description', v_msg,
           'color', 16103746,
           'thumbnail', jsonb_build_object('url', format('https://play.pokemonshowdown.com/sprites/trainers/%s.png', v_gym->>'sprite'))
@@ -307,7 +404,7 @@ create trigger trg_locke_rooms_discord
 def main() -> None:
     pub_sql = build_sql("PEGA_AQUI_TU_DISCORD_WEBHOOK_URL")
     (ROOT / "supabase" / "discord_webhook.sql").write_text(pub_sql, encoding="utf-8")
-    print("Wrote public Knekro template supabase/discord_webhook.sql")
+    print("Wrote compact Knekro template supabase/discord_webhook.sql")
 
 
 if __name__ == "__main__":

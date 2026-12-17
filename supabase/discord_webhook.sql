@@ -1,7 +1,7 @@
 -- ============================================================================
 -- HeartGold Randomlocke · Alertas de Discord estilo Knekro (Supabase pg_net)
--- Corre 24/7 dentro de Postgres sin servidor externo y protege tu Webhook URL
--- en el esquema privado (inaccesible para la API pública/anon).
+-- Agrupa capturas y muertes múltiples de un mismo guardado en 1 sola tarjeta
+-- compacta (mostrando el sprite del Pokémon Shiny o de mayor nivel).
 -- ============================================================================
 
 create extension if not exists pg_net;
@@ -48,7 +48,6 @@ set search_path = private, public, net
 as $$
 declare
   v_webhook text;
-  v_dash text;
   v_embeds jsonb := '[]'::jsonb;
   v_species jsonb := '{"1":"Bulbasaur","2":"Ivysaur","3":"Venusaur","4":"Charmander","5":"Charmeleon","6":"Charizard","7":"Squirtle","8":"Wartortle","9":"Blastoise","10":"Caterpie","11":"Metapod","12":"Butterfree","13":"Weedle","14":"Kakuna","15":"Beedrill","16":"Pidgey","17":"Pidgeotto","18":"Pidgeot","19":"Rattata","20":"Raticate","21":"Spearow","22":"Fearow","23":"Ekans","24":"Arbok","25":"Pikachu","26":"Raichu","27":"Sandshrew","28":"Sandslash","29":"Nidoran♀","30":"Nidorina","31":"Nidoqueen","32":"Nidoran♂","33":"Nidorino","34":"Nidoking","35":"Clefairy","36":"Clefable","37":"Vulpix","38":"Ninetales","39":"Jigglypuff","40":"Wigglytuff","41":"Zubat","42":"Golbat","43":"Oddish","44":"Gloom","45":"Vileplume","46":"Paras","47":"Parasect","48":"Venonat","49":"Venomoth","50":"Diglett","51":"Dugtrio","52":"Meowth","53":"Persian","54":"Psyduck","55":"Golduck","56":"Mankey","57":"Primeape","58":"Growlithe","59":"Arcanine","60":"Poliwag","61":"Poliwhirl","62":"Poliwrath","63":"Abra","64":"Kadabra","65":"Alakazam","66":"Machop","67":"Machoke","68":"Machamp","69":"Bellsprout","70":"Weepinbell","71":"Victreebel","72":"Tentacool","73":"Tentacruel","74":"Geodude","75":"Graveler","76":"Golem","77":"Ponyta","78":"Rapidash","79":"Slowpoke","80":"Slowbro","81":"Magnemite","82":"Magneton","83":"Farfetch’d","84":"Doduo","85":"Dodrio","86":"Seel","87":"Dewgong","88":"Grimer","89":"Muk","90":"Shellder","91":"Cloyster","92":"Gastly","93":"Haunter","94":"Gengar","95":"Onix","96":"Drowzee","97":"Hypno","98":"Krabby","99":"Kingler","100":"Voltorb","101":"Electrode","102":"Exeggcute","103":"Exeggutor","104":"Cubone","105":"Marowak","106":"Hitmonlee","107":"Hitmonchan","108":"Lickitung","109":"Koffing","110":"Weezing","111":"Rhyhorn","112":"Rhydon","113":"Chansey","114":"Tangela","115":"Kangaskhan","116":"Horsea","117":"Seadra","118":"Goldeen","119":"Seaking","120":"Staryu","121":"Starmie","122":"Mr. Mime","123":"Scyther","124":"Jynx","125":"Electabuzz","126":"Magmar","127":"Pinsir","128":"Tauros","129":"Magikarp","130":"Gyarados","131":"Lapras","132":"Ditto","133":"Eevee","134":"Vaporeon","135":"Jolteon","136":"Flareon","137":"Porygon","138":"Omanyte","139":"Omastar","140":"Kabuto","141":"Kabutops","142":"Aerodactyl","143":"Snorlax","144":"Articuno","145":"Zapdos","146":"Moltres","147":"Dratini","148":"Dragonair","149":"Dragonite","150":"Mewtwo","151":"Mew","152":"Chikorita","153":"Bayleef","154":"Meganium","155":"Cyndaquil","156":"Quilava","157":"Typhlosion","158":"Totodile","159":"Croconaw","160":"Feraligatr","161":"Sentret","162":"Furret","163":"Hoothoot","164":"Noctowl","165":"Ledyba","166":"Ledian","167":"Spinarak","168":"Ariados","169":"Crobat","170":"Chinchou","171":"Lanturn","172":"Pichu","173":"Cleffa","174":"Igglybuff","175":"Togepi","176":"Togetic","177":"Natu","178":"Xatu","179":"Mareep","180":"Flaaffy","181":"Ampharos","182":"Bellossom","183":"Marill","184":"Azumarill","185":"Sudowoodo","186":"Politoed","187":"Hoppip","188":"Skiploom","189":"Jumpluff","190":"Aipom","191":"Sunkern","192":"Sunflora","193":"Yanma","194":"Wooper","195":"Quagsire","196":"Espeon","197":"Umbreon","198":"Murkrow","199":"Slowking","200":"Misdreavus","201":"Unown","202":"Wobbuffet","203":"Girafarig","204":"Pineco","205":"Forretress","206":"Dunsparce","207":"Gligar","208":"Steelix","209":"Snubbull","210":"Granbull","211":"Qwilfish","212":"Scizor","213":"Shuckle","214":"Heracross","215":"Sneasel","216":"Teddiursa","217":"Ursaring","218":"Slugma","219":"Magcargo","220":"Swinub","221":"Piloswine","222":"Corsola","223":"Remoraid","224":"Octillery","225":"Delibird","226":"Mantine","227":"Skarmory","228":"Houndour","229":"Houndoom","230":"Kingdra","231":"Phanpy","232":"Donphan","233":"Porygon2","234":"Stantler","235":"Smeargle","236":"Tyrogue","237":"Hitmontop","238":"Smoochum","239":"Elekid","240":"Magby","241":"Miltank","242":"Blissey","243":"Raikou","244":"Entei","245":"Suicune","246":"Larvitar","247":"Pupitar","248":"Tyranitar","249":"Lugia","250":"Ho-Oh","251":"Celebi","252":"Treecko","253":"Grovyle","254":"Sceptile","255":"Torchic","256":"Combusken","257":"Blaziken","258":"Mudkip","259":"Marshtomp","260":"Swampert","261":"Poochyena","262":"Mightyena","263":"Zigzagoon","264":"Linoone","265":"Wurmple","266":"Silcoon","267":"Beautifly","268":"Cascoon","269":"Dustox","270":"Lotad","271":"Lombre","272":"Ludicolo","273":"Seedot","274":"Nuzleaf","275":"Shiftry","276":"Taillow","277":"Swellow","278":"Wingull","279":"Pelipper","280":"Ralts","281":"Kirlia","282":"Gardevoir","283":"Surskit","284":"Masquerain","285":"Shroomish","286":"Breloom","287":"Slakoth","288":"Vigoroth","289":"Slaking","290":"Nincada","291":"Ninjask","292":"Shedinja","293":"Whismur","294":"Loudred","295":"Exploud","296":"Makuhita","297":"Hariyama","298":"Azurill","299":"Nosepass","300":"Skitty","301":"Delcatty","302":"Sableye","303":"Mawile","304":"Aron","305":"Lairon","306":"Aggron","307":"Meditite","308":"Medicham","309":"Electrike","310":"Manectric","311":"Plusle","312":"Minun","313":"Volbeat","314":"Illumise","315":"Roselia","316":"Gulpin","317":"Swalot","318":"Carvanha","319":"Sharpedo","320":"Wailmer","321":"Wailord","322":"Numel","323":"Camerupt","324":"Torkoal","325":"Spoink","326":"Grumpig","327":"Spinda","328":"Trapinch","329":"Vibrava","330":"Flygon","331":"Cacnea","332":"Cacturne","333":"Swablu","334":"Altaria","335":"Zangoose","336":"Seviper","337":"Lunatone","338":"Solrock","339":"Barboach","340":"Whiscash","341":"Corphish","342":"Crawdaunt","343":"Baltoy","344":"Claydol","345":"Lileep","346":"Cradily","347":"Anorith","348":"Armaldo","349":"Feebas","350":"Milotic","351":"Castform","352":"Kecleon","353":"Shuppet","354":"Banette","355":"Duskull","356":"Dusclops","357":"Tropius","358":"Chimecho","359":"Absol","360":"Wynaut","361":"Snorunt","362":"Glalie","363":"Spheal","364":"Sealeo","365":"Walrein","366":"Clamperl","367":"Huntail","368":"Gorebyss","369":"Relicanth","370":"Luvdisc","371":"Bagon","372":"Shelgon","373":"Salamence","374":"Beldum","375":"Metang","376":"Metagross","377":"Regirock","378":"Regice","379":"Registeel","380":"Latias","381":"Latios","382":"Kyogre","383":"Groudon","384":"Rayquaza","385":"Jirachi","386":"Deoxys","387":"Turtwig","388":"Grotle","389":"Torterra","390":"Chimchar","391":"Monferno","392":"Infernape","393":"Piplup","394":"Prinplup","395":"Empoleon","396":"Starly","397":"Staravia","398":"Staraptor","399":"Bidoof","400":"Bibarel","401":"Kricketot","402":"Kricketune","403":"Shinx","404":"Luxio","405":"Luxray","406":"Budew","407":"Roserade","408":"Cranidos","409":"Rampardos","410":"Shieldon","411":"Bastiodon","412":"Burmy","413":"Wormadam","414":"Mothim","415":"Combee","416":"Vespiquen","417":"Pachirisu","418":"Buizel","419":"Floatzel","420":"Cherubi","421":"Cherrim","422":"Shellos","423":"Gastrodon","424":"Ambipom","425":"Drifloon","426":"Drifblim","427":"Buneary","428":"Lopunny","429":"Mismagius","430":"Honchkrow","431":"Glameow","432":"Purugly","433":"Chingling","434":"Stunky","435":"Skuntank","436":"Bronzor","437":"Bronzong","438":"Bonsly","439":"Mime Jr.","440":"Happiny","441":"Chatot","442":"Spiritomb","443":"Gible","444":"Gabite","445":"Garchomp","446":"Munchlax","447":"Riolu","448":"Lucario","449":"Hippopotas","450":"Hippowdon","451":"Skorupi","452":"Drapion","453":"Croagunk","454":"Toxicroak","455":"Carnivine","456":"Finneon","457":"Lumineon","458":"Mantyke","459":"Snover","460":"Abomasnow","461":"Weavile","462":"Magnezone","463":"Lickilicky","464":"Rhyperior","465":"Tangrowth","466":"Electivire","467":"Magmortar","468":"Togekiss","469":"Yanmega","470":"Leafeon","471":"Glaceon","472":"Gliscor","473":"Mamoswine","474":"Porygon-Z","475":"Gallade","476":"Probopass","477":"Dusknoir","478":"Froslass","479":"Rotom","480":"Uxie","481":"Mesprit","482":"Azelf","483":"Dialga","484":"Palkia","485":"Heatran","486":"Regigigas","487":"Giratina","488":"Cresselia","489":"Phione","490":"Manaphy","491":"Darkrai","492":"Shaymin","493":"Arceus"}'::jsonb;
   v_gyms jsonb := '{"johto_1":{"leader":"Pegaso","badge":"Medalla Céfiro","num":1,"region":"Johto","sprite":"falkner"},"johto_2":{"leader":"Antón","badge":"Medalla Colmena","num":2,"region":"Johto","sprite":"bugsy"},"johto_3":{"leader":"Blanca","badge":"Medalla Planicie","num":3,"region":"Johto","sprite":"whitney"},"johto_4":{"leader":"Morti","badge":"Medalla Niebla","num":4,"region":"Johto","sprite":"morty"},"johto_5":{"leader":"Aníbal","badge":"Medalla Tormenta","num":5,"region":"Johto","sprite":"chuck"},"johto_6":{"leader":"Yasmina","badge":"Medalla Mineral","num":6,"region":"Johto","sprite":"jasmine"},"johto_7":{"leader":"Fredo","badge":"Medalla Glaciar","num":7,"region":"Johto","sprite":"pryce"},"johto_8":{"leader":"Débora","badge":"Medalla Dragón","num":8,"region":"Johto","sprite":"clair"},"johto_league":{"leader":"Lance","badge":"Liga Johto","num":9,"region":"Liga Johto","sprite":"lance"},"kanto_1":{"leader":"Lt. Surge","badge":"Medalla Trueno","num":9,"region":"Kanto","sprite":"ltsurge"},"kanto_2":{"leader":"Sabrina","badge":"Medalla Pantano","num":10,"region":"Kanto","sprite":"sabrina"},"kanto_3":{"leader":"Misty","badge":"Medalla Cascada","num":11,"region":"Kanto","sprite":"misty"},"kanto_4":{"leader":"Erika","badge":"Medalla Arcoíris","num":12,"region":"Kanto","sprite":"erika"},"kanto_5":{"leader":"Sachiko","badge":"Medalla Alma","num":13,"region":"Kanto","sprite":"janine"},"kanto_6":{"leader":"Brock","badge":"Medalla Roca","num":14,"region":"Kanto","sprite":"brock"},"kanto_7":{"leader":"Blaine","badge":"Medalla Volcán","num":15,"region":"Kanto","sprite":"blaine"},"kanto_8":{"leader":"Azul","badge":"Medalla Tierra","num":16,"region":"Kanto","sprite":"blue"}}'::jsonb;
@@ -68,7 +67,7 @@ declare
   v_sp_id text;
   v_sp_name text;
   v_nick text;
-  v_lv text;
+  v_lv_int int;
   v_route text;
   v_sprite text;
   v_shiny boolean;
@@ -80,14 +79,33 @@ declare
   v_old_sync text;
   v_pick int;
   v_msg text;
+  -- Per-player batch accumulators (1 compact embed per save)
+  v_catch_cnt int;
+  v_catch_lines text;
+  v_catch_any_shiny boolean;
+  v_catch_top_score int;
+  v_catch_top_sprite text;
+  v_catch_single_nick text;
+  v_catch_single_sp text;
+  v_catch_single_lv int;
+  v_catch_single_route text;
+  v_dead_new_cnt int;
+  v_dead_lines text;
+  v_dead_top_lv int;
+  v_dead_top_sprite text;
+  v_dead_single_nick text;
+  v_dead_single_sp text;
+  v_dead_single_lv int;
+  v_dead_single_route text;
+  v_score int;
 begin
   -- Nunca avisar en modo Demo
   if coalesce((NEW.state->>'isDemo')::boolean, false) then
     return NEW;
   end if;
 
-  select webhook_url, dashboard_url
-    into v_webhook, v_dash
+  select webhook_url
+    into v_webhook
     from private.discord_config
    where room_id = NEW.room_id;
 
@@ -122,16 +140,26 @@ begin
         else format('F en el chat... **%s** palma %s vida(s) (wipe o caído liberado). ¡Qué sufrimiento!', v_pname, (v_old_adj - v_new_adj))
       end;
       v_embeds := v_embeds || jsonb_build_object(
-        'title', format('💔 ¡Vida al hoyo! · %s', v_pname),
+        'title', format('💔 Vida perdida · %s', v_pname),
         'description', format('%s%s❤️ Vidas restantes: **%s / %s**', v_msg, E'\n', v_lives_left, v_max_lives),
         'color', 15158332
       );
     end if;
 
-    -- 2) MUERTES (Caja 18) Y NUEVAS CAPTURAS DE RUTA
-    -- (Si es la primera sincronización con un equipo ya empezado de >1 Pokémon, no spamea ni avisa conexión)
+    -- 2) ACUMULAR NUEVAS CAPTURAS Y MUERTES DEL GUARDADO (1 tarjeta compacta por categoría)
     v_old_sync := v_old_p->>'lastSyncAt';
     v_new_count := jsonb_array_length(coalesce(v_new_p->'pokemon', '[]'::jsonb));
+
+    v_catch_cnt := 0;
+    v_catch_lines := '';
+    v_catch_any_shiny := false;
+    v_catch_top_score := -1;
+    v_catch_top_sprite := null;
+
+    v_dead_new_cnt := 0;
+    v_dead_lines := '';
+    v_dead_top_lv := -1;
+    v_dead_top_sprite := null;
 
     if not (v_old_sync is null and v_new_count > 1) then
       for v_mon in select * from jsonb_array_elements(coalesce(v_new_p->'pokemon', '[]'::jsonb)) loop
@@ -139,7 +167,7 @@ begin
         v_sp_id := coalesce(v_mon->>'speciesId', '0');
         v_sp_name := coalesce(v_species->>v_sp_id, '#' || v_sp_id);
         v_nick := private.clean_gen4_nick(v_mon->>'nickname');
-        v_lv := coalesce(v_mon->>'level', '?');
+        v_lv_int := coalesce((v_mon->>'level')::int, 1);
         v_route := nullif(trim(coalesce(v_mon->>'route', '')), '');
         v_shiny := coalesce((v_mon->>'shiny')::boolean, false);
         v_sprite := format(
@@ -159,52 +187,122 @@ begin
              and om->>'status' = 'dead'
         ) into v_old_was_dead;
 
-        -- 2a) Pokémon caído en Caja 18
+        -- 2a) Caído en Caja 18
         if (v_mon->>'status') = 'dead' and not v_old_was_dead then
-          v_pick := floor(random() * 4)::int;
-          v_msg := case v_pick
-            when 0 then format('¡No me fastidies, tío! Se nos ha ido **%s** (%s · Nv.%s) de **%s**... Directo pal mondongo y a la Caja 18. F en el chat.', v_nick, v_sp_name, v_lv, v_pname)
-            when 1 then format('¡Me cago en la leche! **%s** pierde a **%s** (%s · Nv.%s) en combate. Ni IlloJuan la lía así, macho... qué pena más grande.', v_pname, v_nick, v_sp_name, v_lv)
-            when 2 then format('¡Ay, pobrecillo! **%s** (%s · Nv.%s) de **%s** ha caído. Un minuto de silencio, que esto duele muchísimo, eh.', v_nick, v_sp_name, v_lv, v_pname)
-            else format('Qué desastre, tío... **%s** (%s · Nv.%s) de **%s** no lo ha contado. Descansa en paz, crack.', v_nick, v_sp_name, v_lv, v_pname)
-          end;
-          v_embeds := v_embeds || jsonb_build_object(
-            'title', format('🪦 ¡F en el chat! Ha caído %s · %s', v_nick, v_pname),
-            'description', format(
-              '%s%s%s❤️ Vidas restantes: **%s / %s**',
-              v_msg,
-              case when v_route is not null then format('%s📍 Capturado en: *%s*', E'\n', v_route) else '' end,
-              E'\n',
-              v_lives_left, v_max_lives
-            ),
-            'color', 15158332,
-            'thumbnail', jsonb_build_object('url', v_sprite)
+          v_dead_new_cnt := v_dead_new_cnt + 1;
+          v_dead_lines := v_dead_lines || format(
+            '%s• **%s** (%s · Nv.%s)%s',
+            case when v_dead_new_cnt > 1 then E'\n' else '' end,
+            v_nick, v_sp_name, v_lv_int,
+            case when v_route is not null then format(' — *%s*', v_route) else '' end
           );
-        -- 2b) Primer Pokémon de ruta capturado (o Shiny)
-        elsif not v_old_had_pid then
-          if v_shiny then
-            v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO! ¡¡UN SHINY!! **%s** acaba de pillar a **%s** (%s · Nv.%s). ¡Llama a IlloJuan ahora mismo que esto es historia de Pokémon, tío!', v_pname, v_nick, v_sp_name, v_lv);
-          else
-            v_pick := floor(random() * 4)::int;
-            v_msg := case v_pick
-              when 0 then format('¡Ojito! **%s** acaba de cazar a **%s** (%s · Nv.%s). ¡Vaya bicharraco! Que se lo enseñen a IlloJuan, que se va a quedar loco.', v_pname, v_nick, v_sp_name, v_lv)
-              when 1 then format('¡Pero bueno! **%s** ficha a **%s** (%s · Nv.%s) para el equipo. Ni tan mal, ¿eh? Se vienen cositas.', v_pname, v_nick, v_sp_name, v_lv)
-              when 2 then format('A ver, a ver... **%s** atrapa a **%s** (%s · Nv.%s). Esto huele a buen mondongo, tío.', v_pname, v_nick, v_sp_name, v_lv)
-              else format('¡Qué barbaridad! **%s** se saca de la manga a **%s** (%s · Nv.%s). ¡A ver qué tal sale este bicho!', v_pname, v_nick, v_sp_name, v_lv)
-            end;
+          if v_lv_int > v_dead_top_lv then
+            v_dead_top_lv := v_lv_int;
+            v_dead_top_sprite := v_sprite;
           end if;
-          v_embeds := v_embeds || jsonb_build_object(
-            'title', format('%s · %s', case when v_shiny then '✨ ¡¡UN SHINY!!' else '🎯 ¡Ojito, nueva captura!' end, v_pname),
-            'description', format(
-              '%s%s',
-              v_msg,
-              case when v_route is not null then format('%s📍 Ruta: **%s**', E'\n', v_route) else '' end
-            ),
-            'color', v_pcolor,
-            'thumbnail', jsonb_build_object('url', v_sprite)
+          v_dead_single_nick := v_nick;
+          v_dead_single_sp := v_sp_name;
+          v_dead_single_lv := v_lv_int;
+          v_dead_single_route := v_route;
+
+        -- 2b) Nueva captura de ruta (o starter / shiny)
+        elsif not v_old_had_pid then
+          v_catch_cnt := v_catch_cnt + 1;
+          if v_shiny then
+            v_catch_any_shiny := true;
+          end if;
+          v_catch_lines := v_catch_lines || format(
+            '%s• %s**%s** (%s · Nv.%s)%s',
+            case when v_catch_cnt > 1 then E'\n' else '' end,
+            case when v_shiny then '✨ ' else '' end,
+            v_nick, v_sp_name, v_lv_int,
+            case when v_route is not null then format(' — *%s*', v_route) else '' end
           );
+          -- Priorizar sprite de Shiny y luego el de mayor nivel
+          v_score := v_lv_int + case when v_shiny then 1000 else 0 end;
+          if v_score > v_catch_top_score then
+            v_catch_top_score := v_score;
+            v_catch_top_sprite := v_sprite;
+          end if;
+          v_catch_single_nick := v_nick;
+          v_catch_single_sp := v_sp_name;
+          v_catch_single_lv := v_lv_int;
+          v_catch_single_route := v_route;
         end if;
       end loop;
+    end if;
+
+    -- Emitir 1 sola tarjeta compacta de capturas si hubo >= 1
+    if v_catch_cnt = 1 then
+      if v_catch_any_shiny then
+        v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO! ¡¡UN SHINY!! **%s** acaba de pillar a **%s** (%s · Nv.%s). ¡Llama a IlloJuan ahora mismo que esto es historia de Pokémon, tío!', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv);
+      else
+        v_pick := floor(random() * 4)::int;
+        v_msg := case v_pick
+          when 0 then format('**%s** acaba de cazar a **%s** (%s · Nv.%s). ¡Vaya bicharraco! Que se lo enseñen a IlloJuan, que se va a quedar loco.', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv)
+          when 1 then format('¡Pero bueno! **%s** ficha a **%s** (%s · Nv.%s) para el equipo. Ni tan mal, ¿eh? Se vienen cositas.', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv)
+          when 2 then format('A ver, a ver... **%s** atrapa a **%s** (%s · Nv.%s). Esto huele a buen mondongo, tío.', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv)
+          else format('¡Qué barbaridad! **%s** se saca de la manga a **%s** (%s · Nv.%s). A ver qué tal sale este bicho.', v_pname, v_catch_single_nick, v_catch_single_sp, v_catch_single_lv)
+        end;
+      end if;
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('%s · %s', case when v_catch_any_shiny then '✨ ¡¡UN SHINY!!' else '🎯 Nueva captura' end, v_pname),
+        'description', format(
+          '%s%s',
+          v_msg,
+          case when v_catch_single_route is not null then format('%s📍 Ruta: **%s**', E'\n', v_catch_single_route) else '' end
+        ),
+        'color', v_pcolor,
+        'thumbnail', jsonb_build_object('url', v_catch_top_sprite)
+      );
+    elsif v_catch_cnt > 1 then
+      if v_catch_any_shiny then
+        v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO! **%s** se lleva **%s Pokémon** (¡con SHINY incluido!). ¡Llama a IlloJuan ahora mismo, tío!', v_pname, v_catch_cnt);
+      else
+        v_pick := floor(random() * 3)::int;
+        v_msg := case v_pick
+          when 0 then format('¡Pero bueno! **%s** viene desatado y se lleva **%s fichajes** de golpe. Esto huele a buen mondongo, tío:', v_pname, v_catch_cnt)
+          when 1 then format('¡Qué barbaridad! **%s** acaba de atrapar **%s bichos** del tirón. Que se lo enseñen a IlloJuan, que se va a quedar loco:', v_pname, v_catch_cnt)
+          else format('A ver, a ver... **%s** suma **%s Pokémon** nuevos al equipo. Ni tan mal, ¿eh?:', v_pname, v_catch_cnt)
+        end;
+      end if;
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('%s · %s', case when v_catch_any_shiny then format('✨ %s capturas (¡SHINY!)', v_catch_cnt) else format('🎯 %s nuevas capturas', v_catch_cnt) end, v_pname),
+        'description', format('%s%s%s', v_msg, E'\n\n', v_catch_lines),
+        'color', v_pcolor,
+        'thumbnail', jsonb_build_object('url', v_catch_top_sprite)
+      );
+    end if;
+
+    -- Emitir 1 sola tarjeta compacta de caídos si hubo >= 1
+    if v_dead_new_cnt = 1 then
+      v_pick := floor(random() * 4)::int;
+      v_msg := case v_pick
+        when 0 then format('¡No me fastidies, tío! Se nos ha ido **%s** (%s · Nv.%s) de **%s**... Directo pal mondongo y a la Caja 18. F en el chat.', v_dead_single_nick, v_dead_single_sp, v_dead_single_lv, v_pname)
+        when 1 then format('¡Me cago en la leche! **%s** pierde a **%s** (%s · Nv.%s) en combate. Ni IlloJuan la lía así, macho... qué pena más grande.', v_pname, v_dead_single_nick, v_dead_single_sp, v_dead_single_lv)
+        when 2 then format('¡Ay, pobrecillo! **%s** (%s · Nv.%s) de **%s** ha caído. Un minuto de silencio, que esto duele muchísimo, eh.', v_dead_single_nick, v_dead_single_sp, v_dead_single_lv, v_pname)
+        else format('Qué desastre, tío... **%s** (%s · Nv.%s) de **%s** no lo ha contado. Descansa en paz, crack.', v_dead_single_nick, v_dead_single_sp, v_dead_single_lv, v_pname)
+      end;
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('🪦 Ha caído %s · %s', v_dead_single_nick, v_pname),
+        'description', format(
+          '%s%s%s❤️ Vidas restantes: **%s / %s**',
+          v_msg,
+          case when v_dead_single_route is not null then format('%s📍 Capturado en: *%s*', E'\n', v_dead_single_route) else '' end,
+          E'\n',
+          v_lives_left, v_max_lives
+        ),
+        'color', 15158332,
+        'thumbnail', jsonb_build_object('url', v_dead_top_sprite)
+      );
+    elsif v_dead_new_cnt > 1 then
+      v_msg := format('¡Me cago en la leche, qué masacre! **%s** acaba de mandar **%s Pokémon** directos pal mondongo y a la Caja 18. Ni IlloJuan monta un drama así, macho:', v_pname, v_dead_new_cnt);
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('🪦 %s Pokémon caídos · %s', v_dead_new_cnt, v_pname),
+        'description', format('%s%s%s%s%s❤️ Vidas restantes: **%s / %s**', v_msg, E'\n\n', v_dead_lines, E'\n\n', '', v_lives_left, v_max_lives),
+        'color', 15158332,
+        'thumbnail', jsonb_build_object('url', v_dead_top_sprite)
+      );
     end if;
 
     -- 3) GIMNASIO COMPLETADO
@@ -222,7 +320,7 @@ begin
           else format('¡Qué barbaridad! **%s** revienta a **%s** y **%s** pa'' la saca (%s). ¡Mondongo puro y duro!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
         end;
         v_embeds := v_embeds || jsonb_build_object(
-          'title', format('🏅 ¡Gimnasio a la saca! · %s', v_pname),
+          'title', format('🏅 Gimnasio completado · %s', v_pname),
           'description', v_msg,
           'color', 16103746,
           'thumbnail', jsonb_build_object('url', format('https://play.pokemonshowdown.com/sprites/trainers/%s.png', v_gym->>'sprite'))
