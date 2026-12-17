@@ -170,8 +170,7 @@ begin
       v_embeds := v_embeds || jsonb_build_object(
         'title', format('💔 ¡Vida al hoyo! · %s', v_pname),
         'description', format('%s%s❤️ Vidas restantes: **%s / %s**', v_msg, E'\\n', v_lives_left, v_max_lives),
-        'color', 15158332,
-        'url', v_dash
+        'color', 15158332
       );
     end if;
 
@@ -225,8 +224,7 @@ begin
               v_lives_left, v_max_lives
             ),
             'color', 15158332,
-            'thumbnail', jsonb_build_object('url', v_sprite),
-            'url', v_dash
+            'thumbnail', jsonb_build_object('url', v_sprite)
           );
         -- 2b) Primer Pokémon de ruta capturado (o Shiny)
         elsif not v_old_had_pid then
@@ -249,8 +247,7 @@ begin
               case when v_route is not null then format('%s📍 Ruta: **%s**', E'\\n', v_route) else '' end
             ),
             'color', v_pcolor,
-            'thumbnail', jsonb_build_object('url', v_sprite),
-            'url', v_dash
+            'thumbnail', jsonb_build_object('url', v_sprite)
           );
         end if;
       end loop;
@@ -274,8 +271,7 @@ begin
           'title', format('🏅 ¡Gimnasio a la saca! · %s', v_pname),
           'description', v_msg,
           'color', 16103746,
-          'thumbnail', jsonb_build_object('url', format('https://play.pokemonshowdown.com/sprites/trainers/%s.png', v_gym->>'sprite')),
-          'url', v_dash
+          'thumbnail', jsonb_build_object('url', format('https://play.pokemonshowdown.com/sprites/trainers/%s.png', v_gym->>'sprite'))
         );
       end if;
     end loop;
