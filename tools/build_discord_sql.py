@@ -124,6 +124,7 @@ declare
   v_old_sync text;
   v_pick int;
   v_msg text;
+  v_ping_here boolean := false;
   -- Per-player batch accumulators (1 compact embed per save)
   v_catch_cnt int;
   v_catch_lines text;
@@ -184,6 +185,7 @@ begin
         when 1 then format('¡Pero qué desastre, macho! **%s** pierde %s vida(s). Ni IlloJuan palma vidas tan rápido, eh.', v_pname, (v_old_adj - v_new_adj))
         else format('F en el chat... **%s** palma %s vida(s) (wipe o caído liberado). ¡Qué sufrimiento!', v_pname, (v_old_adj - v_new_adj))
       end;
+      v_ping_here := true;
       v_embeds := v_embeds || jsonb_build_object(
         'title', format('💔 Vida perdida · %s', v_pname),
         'description', format('%s%s❤️ Vidas restantes: **%s / %s**', v_msg, E'\\n', v_lives_left, v_max_lives),
@@ -321,6 +323,7 @@ begin
 
     -- Emitir 1 sola tarjeta compacta de caídos si hubo >= 1
     if v_dead_new_cnt = 1 then
+      v_ping_here := true;
       v_pick := floor(random() * 4)::int;
       v_msg := case v_pick
         when 0 then format('¡No me fastidies, tío! Se nos ha ido **%s** (%s · Nv.%s) de **%s**... Directo pal mondongo y a la Caja 18. F en el chat.', v_dead_single_nick, v_dead_single_sp, v_dead_single_lv, v_pname)
@@ -341,6 +344,7 @@ begin
         'thumbnail', jsonb_build_object('url', v_dead_top_sprite)
       );
     elsif v_dead_new_cnt > 1 then
+      v_ping_here := true;
       v_msg := format('¡Me cago en la leche, qué masacre! **%s** acaba de mandar **%s Pokémon** directos pal mondongo y a la Caja 18. Ni IlloJuan monta un drama así, macho:', v_pname, v_dead_new_cnt);
       v_embeds := v_embeds || jsonb_build_object(
         'title', format('🪦 %s Pokémon caídos · %s', v_dead_new_cnt, v_pname),
@@ -358,6 +362,7 @@ begin
     loop
       v_gym := v_gyms->v_badge;
       if v_gym is not null then
+        v_ping_here := true;
         v_pick := floor(random() * 3)::int;
         v_msg := case v_pick
           when 0 then format('¡Vaya paliza! **%s** se ha pasado por la piedra a **%s** y se lleva la **%s** (%s). ¡Esto ni IlloJuan se lo pasa tan limpio!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
@@ -380,6 +385,8 @@ begin
       headers := '{{"Content-Type":"application/json"}}'::jsonb,
       body := jsonb_build_object(
         'username', 'Kenkro',
+        'content', case when v_ping_here then '@here' else '' end,
+        'allowed_mentions', jsonb_build_object('parse', jsonb_build_array('everyone')),
         'embeds', (select jsonb_agg(e) from (select value as e from jsonb_array_elements(v_embeds) limit 10) sub)
       )
     );
