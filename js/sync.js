@@ -87,6 +87,7 @@
     if (!st || !st.players) return true;
     if ((st.matches || []).length > 0 || (st.feed || []).length > 0) return false;
     if (Object.values(st.lifeAdjust || {}).some((v) => Number(v) !== 0)) return false;
+    if (Object.values(st.failedRoutes || {}).some((arr) => Array.isArray(arr) && arr.length > 0)) return false;
     return Object.values(st.players).every(
       (p) =>
         p &&
@@ -154,6 +155,22 @@
       if (rt > lt) {
         merged.lifeAdjust[pid] = remote.lifeAdjust[pid];
         merged.lifeAdjustUpdatedAt[pid] = rt;
+      }
+    }
+
+    // Merge failed encounter routes per player (survives .sav syncs)
+    merged.failedRoutes = Object.assign({}, local.failedRoutes || {});
+    merged.failedRoutesUpdatedAt = Object.assign({}, local.failedRoutesUpdatedAt || {});
+    const failPids = new Set([
+      ...Object.keys(local.failedRoutes || {}),
+      ...Object.keys(remote.failedRoutes || {}),
+    ]);
+    for (const pid of failPids) {
+      const lt = (local.failedRoutesUpdatedAt && local.failedRoutesUpdatedAt[pid]) || 0;
+      const rt = (remote.failedRoutesUpdatedAt && remote.failedRoutesUpdatedAt[pid]) || 0;
+      if (rt > lt) {
+        merged.failedRoutes[pid] = Array.isArray(remote.failedRoutes[pid]) ? [...remote.failedRoutes[pid]] : [];
+        merged.failedRoutesUpdatedAt[pid] = rt;
       }
     }
 

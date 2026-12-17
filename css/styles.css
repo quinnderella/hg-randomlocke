@@ -1333,6 +1333,21 @@ button.poke-slot:hover {
   stroke-width: 2.6;
 }
 
+/* Failed encounter zones (no capture allowed) glow muted amber with dashed border */
+.map-node-failed .map-zone-shape {
+  fill: rgba(245, 158, 11, 0.24);
+  stroke: #f59e0b;
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.map-node-failed:hover .map-zone-shape,
+.map-node-failed:focus-visible .map-zone-shape {
+  fill: rgba(245, 158, 11, 0.42);
+  stroke: #ffd166;
+  stroke-width: 2.6;
+}
+
 .map-node.is-selected .map-zone-shape {
   stroke: #ffd166;
   stroke-width: 3;
@@ -1768,6 +1783,16 @@ button.poke-slot:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--color-muted-foreground);
   border: 1px solid var(--color-border);
+}
+
+.route-status-pill.failed {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.48);
+}
+
+.route-capture-card.is-failed {
+  border-color: rgba(245, 158, 11, 0.4);
 }
 
 /* ==========================================================================

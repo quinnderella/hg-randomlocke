@@ -81,6 +81,8 @@
       },
       lifeAdjust: {},
       lifeAdjustUpdatedAt: {},
+      failedRoutes: {},
+      failedRoutesUpdatedAt: {},
       matches: [],
       feed: [],
       deletedIds: [],
@@ -568,6 +570,11 @@
     return byNodeId;
   }
 
+  function isRouteFailed(playerId, nodeId) {
+    const list = state.failedRoutes && state.failedRoutes[playerId];
+    return Array.isArray(list) && list.includes(nodeId);
+  }
+
   function renderMapView() {
     const root = document.getElementById("viewMap");
     const mapData = window.HG_MAP_DATA;
@@ -669,29 +676,35 @@
         const entries = capturesByNode[node.id] || [];
         const isSelected = node.id === ui.selectedMapNodeId;
         const shapesMarkup = renderZoneShapes(node.shapes);
-
-        if (entries.length === 0) {
-          return `
-            <g class="map-node map-node-open ${isSelected ? "is-selected" : ""}" role="button" tabindex="0" data-action="select-map-node" data-node="${node.id}" aria-label="${escapeHtml(node.name)}: Disponible sin captura">
-              ${shapesMarkup}
-            </g>`;
-        }
-
         const anchors = node.anchors && node.anchors.length ? node.anchors : [{ x: node.x, y: node.y }];
 
-        // GROUP MODE ("Todos (4)"): show crisp colored pips per trainer who captured on this route
+        // GROUP MODE ("Todos (4)"): show colored pips for caught AND failed encounters
         if (isAllMode) {
-          const uniquePids = PLAYER_ORDER.filter((pid) => entries.some((e) => e.playerId === pid));
+          const activePids = PLAYER_ORDER.filter(
+            (pid) => entries.some((e) => e.playerId === pid) || isRouteFailed(pid, node.id)
+          );
+          if (activePids.length === 0) {
+            return `
+              <g class="map-node map-node-open ${isSelected ? "is-selected" : ""}" role="button" tabindex="0" data-action="select-map-node" data-node="${node.id}" aria-label="${escapeHtml(node.name)}: Disponible sin captura">
+                ${shapesMarkup}
+              </g>`;
+          }
           const spacing = 9.5;
           const badgesHtml = anchors
             .map((pt) => {
-              const startX = pt.x - ((uniquePids.length - 1) * spacing) / 2;
-              const pipsMarkup = uniquePids
+              const startX = pt.x - ((activePids.length - 1) * spacing) / 2;
+              const pipsMarkup = activePids
                 .map((pid, idx) => {
                   const pl = state.players[pid];
                   const pEntries = entries.filter((e) => e.playerId === pid);
-                  const allDead = pEntries.every((e) => e.mon.status === "dead");
                   const cx = startX + idx * spacing;
+                  if (pEntries.length === 0) {
+                    // Failed encounter pip: dark slate circle with player's accent ring + amber X
+                    return `
+                      <circle cx="${cx}" cy="${pt.y}" r="4.8" fill="#1e293b" stroke="${pl.accent}" stroke-width="1.5"/>
+                      <path d="M${cx - 2} ${pt.y - 2} l4 4 M${cx + 2} ${pt.y - 2} l-4 4" stroke="#fbbf24" stroke-width="1.3" stroke-linecap="round"/>`;
+                  }
+                  const allDead = pEntries.every((e) => e.mon.status === "dead");
                   return `
                     <circle cx="${cx}" cy="${pt.y}" r="4.8" fill="${allDead ? "#451218" : pl.accent}" stroke="${allDead ? "#f87171" : "#090d16"}" stroke-width="1.4"/>
                     ${allDead ? `<path d="M${cx - 2} ${pt.y - 2} l4 4 M${cx + 2} ${pt.y - 2} l-4 4" stroke="#fecaca" stroke-width="1.2" stroke-linecap="round"/>` : ""}`;
@@ -699,16 +712,40 @@
                 .join("");
               return `
                 <g class="map-sprite-badge">
-                  <rect x="${startX - 7}" y="${pt.y - 7.5}" width="${(uniquePids.length - 1) * spacing + 14}" height="15" rx="7.5" fill="rgba(9,13,22,0.88)" stroke="${isSelected ? "#ffd166" : "rgba(245,185,66,0.65)"}" stroke-width="1.3"/>
+                  <rect x="${startX - 7}" y="${pt.y - 7.5}" width="${(activePids.length - 1) * spacing + 14}" height="15" rx="7.5" fill="rgba(9,13,22,0.88)" stroke="${isSelected ? "#ffd166" : "rgba(245,185,66,0.65)"}" stroke-width="1.3"/>
                   ${pipsMarkup}
                 </g>`;
             })
             .join("");
 
           return `
-            <g class="map-node map-node-group ${isSelected ? "is-selected" : ""}" role="button" tabindex="0" data-action="select-map-node" data-node="${node.id}" aria-label="${escapeHtml(node.name)}: ${uniquePids.length} jugadores con captura">
+            <g class="map-node map-node-group ${isSelected ? "is-selected" : ""}" role="button" tabindex="0" data-action="select-map-node" data-node="${node.id}" aria-label="${escapeHtml(node.name)}: ${activePids.length} jugadores con ruta usada">
               ${shapesMarkup}
               ${badgesHtml}
+            </g>`;
+        }
+
+        // SINGLE PLAYER MODE: failed route (no capture, encounter lost)
+        if (entries.length === 0) {
+          if (isRouteFailed(activePlayer.id, node.id)) {
+            const failBadges = anchors
+              .map(
+                (pt) => `
+                <g class="map-sprite-badge">
+                  <circle cx="${pt.x}" cy="${pt.y}" r="${Math.max(8, ringRadius - 2)}" fill="rgba(30,41,59,0.92)" stroke="${isSelected ? "#ffd166" : "#f59e0b"}" stroke-width="${isSelected ? 2.4 : 1.7}"/>
+                  <path d="M${pt.x - 3.5} ${pt.y - 3.5} l7 7 M${pt.x + 3.5} ${pt.y - 3.5} l-7 7" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+                </g>`
+              )
+              .join("");
+            return `
+              <g class="map-node map-node-failed ${isSelected ? "is-selected" : ""}" role="button" tabindex="0" data-action="select-map-node" data-node="${node.id}" aria-label="${escapeHtml(node.name)}: Encuentro fallido sin captura">
+                ${shapesMarkup}
+                ${failBadges}
+              </g>`;
+          }
+          return `
+            <g class="map-node map-node-open ${isSelected ? "is-selected" : ""}" role="button" tabindex="0" data-action="select-map-node" data-node="${node.id}" aria-label="${escapeHtml(node.name)}: Disponible sin captura">
+              ${shapesMarkup}
             </g>`;
         }
 
@@ -826,10 +863,16 @@
         const pl = state.players[pid];
         const mons = capturesPerPlayer[pid][selectedNode.id] || [];
         if (mons.length === 0) {
+          const failed = isRouteFailed(pid, selectedNode.id);
           return `
-            <div style="display:flex;align-items:center;justify-content:space-between;background:var(--color-slot);padding:9px 12px;border-radius:10px;border:1px solid var(--color-border)">
-              <span style="font-weight:700;color:${pl.accent}">${escapeHtml(pl.name)}</span>
-              <span class="route-status-pill open">Disponible</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--color-slot);padding:9px 12px;border-radius:10px;border:1px solid ${failed ? "rgba(245,158,11,0.45)" : "var(--color-border)"}">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span style="font-weight:700;color:${pl.accent}">${escapeHtml(pl.name)}</span>
+                <span class="route-status-pill ${failed ? "failed" : "open"}">${failed ? "✕ Fallido" : "Disponible"}</span>
+              </div>
+              <button type="button" class="btn btn-compact" data-action="toggle-failed-route" data-player="${pid}" data-node="${selectedNode.id}" style="min-height:32px;padding:4px 9px;font-size:0.76rem">
+                ${failed ? "↩ Devolver a libre" : "✕ Marcar fallido"}
+              </button>
             </div>`;
         }
         return mons
@@ -896,49 +939,84 @@
             <div style="display:grid;gap:8px">${cards}</div>
           </div>`;
       } else {
+        const failed = isRouteFailed(activePlayer.id, selectedNode.id);
         detailHtml = `
           <div class="panel">
             <div class="panel-header" style="margin-bottom:8px">
               <h2 class="panel-title">${escapeHtml(selectedNode.name)}</h2>
-              <span class="route-status-pill open">Disponible</span>
+              <span class="route-status-pill ${failed ? "failed" : "open"}">${failed ? "✕ Encuentro fallido" : "Disponible"}</span>
             </div>
-            <p style="margin:0;color:var(--color-muted-foreground);font-size:0.9rem">
-              <strong>${escapeHtml(activePlayer.name)}</strong> todavía no registra captura en <strong>${escapeHtml(selectedNode.name)}</strong>.
+            <p style="margin:0 0 12px;color:var(--color-muted-foreground);font-size:0.9rem">
+              ${
+                failed
+                  ? `<strong>${escapeHtml(activePlayer.name)}</strong> marcó esta ruta como <strong>fallida</strong> (mató o escapó el primer Pokémon; ya no puede capturar aquí).`
+                  : `<strong>${escapeHtml(activePlayer.name)}</strong> todavía no registra captura en <strong>${escapeHtml(selectedNode.name)}</strong>.`
+              }
             </p>
+            <button type="button" class="btn btn-compact ${failed ? "" : "btn-danger"}" data-action="toggle-failed-route" data-player="${activePlayer.id}" data-node="${selectedNode.id}">
+              ${failed ? "↩ Devolver a Disponible" : "✕ Marcar encuentro fallido (sin captura)"}
+            </button>
           </div>`;
       }
     }
 
-    const caughtNodes = visibleNodes.filter((n) => capturesByNode[n.id]);
-    const openNodes = visibleNodes.filter((n) => !capturesByNode[n.id]);
+    const isNodeUsed = (node) => {
+      if (capturesByNode[node.id] && capturesByNode[node.id].length > 0) return true;
+      if (isAllMode) return PLAYER_ORDER.some((pid) => isRouteFailed(pid, node.id));
+      return isRouteFailed(activePlayer.id, node.id);
+    };
+
+    const caughtNodes = visibleNodes.filter((n) => isNodeUsed(n));
+    const openNodes = visibleNodes.filter((n) => !isNodeUsed(n));
     const listToShow = ui.mapListFilter === "open" ? openNodes : caughtNodes;
 
     const listCardsHtml = listToShow
       .map((node) => {
         const entries = capturesByNode[node.id] || [];
-        if (entries.length === 0) {
-          return `
-            <button type="button" class="route-capture-card" data-action="select-map-node" data-node="${node.id}">
-              <div style="min-width:0;flex:1">
-                <div style="font-weight:700;font-size:0.88rem">${escapeHtml(node.name)}</div>
-                <div style="font-size:0.78rem;color:var(--color-muted-foreground)">Sin captura todavía</div>
-              </div>
-              <span class="route-status-pill open">Libre</span>
-            </button>`;
-        }
         if (isAllMode) {
-          const uniquePids = PLAYER_ORDER.filter((pid) => entries.some((e) => e.playerId === pid));
-          const dots = uniquePids
-            .map((pid) => `<span class="player-dot-mini" style="background:${state.players[pid].accent}" title="${escapeHtml(state.players[pid].name)}"></span>`)
+          const activePids = PLAYER_ORDER.filter(
+            (pid) => entries.some((e) => e.playerId === pid) || isRouteFailed(pid, node.id)
+          );
+          if (activePids.length === 0) {
+            return `
+              <button type="button" class="route-capture-card" data-action="select-map-node" data-node="${node.id}">
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:700;font-size:0.88rem">${escapeHtml(node.name)}</div>
+                  <div style="font-size:0.78rem;color:var(--color-muted-foreground)">Sin captura todavía</div>
+                </div>
+                <span class="route-status-pill open">Libre</span>
+              </button>`;
+          }
+          const dots = activePids
+            .map((pid) => {
+              const hasCatch = entries.some((e) => e.playerId === pid);
+              return `<span class="player-dot-mini" style="background:${hasCatch ? state.players[pid].accent : "#1e293b"};${hasCatch ? "" : `box-shadow:0 0 0 1.5px ${state.players[pid].accent}`}" title="${escapeHtml(state.players[pid].name)}${hasCatch ? "" : " (fallido)"}"></span>`;
+            })
             .join("");
-          const names = uniquePids.map((pid) => state.players[pid].name).join(", ");
+          const names = activePids
+            .map((pid) => {
+              const hasCatch = entries.some((e) => e.playerId === pid);
+              return hasCatch ? state.players[pid].name : `${state.players[pid].name} (✕)`;
+            })
+            .join(", ");
           return `
             <button type="button" class="route-capture-card" data-action="select-map-node" data-node="${node.id}">
               <div style="min-width:0;flex:1">
                 <div style="font-weight:700;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(node.name)}</div>
                 <div style="font-size:0.76rem;color:var(--color-muted-foreground);display:flex;align-items:center;gap:5px;margin-top:2px">${dots} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(names)}</span></div>
               </div>
-              <span class="route-status-pill alive">${uniquePids.length}/4</span>
+              <span class="route-status-pill alive">${activePids.length}/4</span>
+            </button>`;
+        }
+        if (entries.length === 0) {
+          const failed = isRouteFailed(activePlayer.id, node.id);
+          return `
+            <button type="button" class="route-capture-card ${failed ? "is-failed" : ""}" data-action="select-map-node" data-node="${node.id}">
+              <div style="min-width:0;flex:1">
+                <div style="font-weight:700;font-size:0.88rem">${escapeHtml(node.name)}</div>
+                <div style="font-size:0.78rem;color:var(--color-muted-foreground)">${failed ? "Encuentro fallido (sin captura)" : "Sin captura todavía"}</div>
+              </div>
+              <span class="route-status-pill ${failed ? "failed" : "open"}">${failed ? "✕ Fallida" : "Libre"}</span>
             </button>`;
         }
         const m = entries[0];
@@ -960,9 +1038,10 @@
       ? PLAYER_ORDER.map(
           (pid) =>
             `<span class="legend-item"><span class="legend-swatch" style="background:${state.players[pid].accent}"></span> ${escapeHtml(state.players[pid].name)}</span>`
-        ).join("")
-      : `<span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span> Ruta capturada (Vivo)</span>
-         <span class="legend-item"><span class="legend-swatch" style="background:#dc2626"></span> Ruta capturada (Caído)</span>`;
+        ).join("") + `<span class="legend-item"><span class="legend-swatch" style="background:#1e293b;border-color:#fbbf24"></span> ✕ Fallida</span>`
+      : `<span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span> Capturada (Vivo)</span>
+         <span class="legend-item"><span class="legend-swatch" style="background:#dc2626"></span> Capturada (Caído)</span>
+         <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span> Fallida (sin captura)</span>`;
 
     root.innerHTML = `
       <div class="map-controls-bar">
@@ -1006,7 +1085,7 @@
           <div class="panel-header" style="margin-bottom:12px">
             <h2 class="panel-title">Registro de Rutas — ${isAllMode ? "Los 4 Jugadores" : escapeHtml(activePlayer.name)}</h2>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-compact ${ui.mapListFilter === "caught" ? "btn-ghost-gold" : ""}" data-action="set-map-filter" data-filter="caught" aria-pressed="${ui.mapListFilter === "caught"}">Capturadas (${caughtNodes.length})</button>
+              <button type="button" class="btn btn-compact ${ui.mapListFilter === "caught" ? "btn-ghost-gold" : ""}" data-action="set-map-filter" data-filter="caught" aria-pressed="${ui.mapListFilter === "caught"}">Usadas (${caughtNodes.length})</button>
               <button type="button" class="btn btn-compact ${ui.mapListFilter === "open" ? "btn-ghost-gold" : ""}" data-action="set-map-filter" data-filter="open" aria-pressed="${ui.mapListFilter === "open"}">Disponibles (${openNodes.length})</button>
             </div>
           </div>
@@ -1019,10 +1098,10 @@
       </div>
     `;
 
-    bindMapTooltipHandlers(isAllMode, capturesByNode, regionCfg);
+    bindMapTooltipHandlers(isAllMode, isAllMode ? null : activePlayer.id, capturesByNode, regionCfg);
   }
 
-  function bindMapTooltipHandlers(isAllMode, capturesByNode, regionCfg) {
+  function bindMapTooltipHandlers(isAllMode, activePlayerId, capturesByNode, regionCfg) {
     const box = document.getElementById("mapSvgBox");
     const tip = document.getElementById("mapTooltip");
     const mapData = window.HG_MAP_DATA;
@@ -1041,18 +1120,27 @@
       const showBelow = yPct < 24;
 
       let bodyHtml = "";
-      if (entries.length === 0) {
-        bodyHtml = `<div class="map-tooltip-body"><span>Disponible</span></div>`;
-      } else if (isAllMode) {
-        const rows = entries
-          .slice(0, 4)
-          .map((e) => {
-            const sp = window.HG_DATA.pokemon[e.mon.speciesId] || { name: "?" };
-            const deadTag = e.mon.status === "dead" ? " · RIP" : "";
-            return `<div class="map-tooltip-row"><span class="player-dot-mini" style="background:${e.player.accent}"></span><strong style="color:var(--color-foreground)">${escapeHtml(e.player.name)}:</strong> <span>${escapeHtml(cleanNick(e.mon.nickname))} (${escapeHtml(sp.name)}${deadTag})</span></div>`;
-          })
-          .join("");
-        bodyHtml = `<div class="map-tooltip-list">${rows}</div>`;
+      if (isAllMode) {
+        const rows = [];
+        for (const e of entries) {
+          const sp = window.HG_DATA.pokemon[e.mon.speciesId] || { name: "?" };
+          const deadTag = e.mon.status === "dead" ? " · RIP" : "";
+          rows.push(`<div class="map-tooltip-row"><span class="player-dot-mini" style="background:${e.player.accent}"></span><strong style="color:var(--color-foreground)">${escapeHtml(e.player.name)}:</strong> <span>${escapeHtml(cleanNick(e.mon.nickname))} (${escapeHtml(sp.name)}${deadTag})</span></div>`);
+        }
+        for (const pid of PLAYER_ORDER) {
+          if (!entries.some((e) => e.playerId === pid) && isRouteFailed(pid, node.id)) {
+            const pl = state.players[pid];
+            rows.push(`<div class="map-tooltip-row"><span class="player-dot-mini" style="background:#1e293b;box-shadow:0 0 0 1.5px ${pl.accent}"></span><strong style="color:var(--color-foreground)">${escapeHtml(pl.name)}:</strong> <span style="color:#fbbf24">✕ Fallido</span></div>`);
+          }
+        }
+        bodyHtml = rows.length
+          ? `<div class="map-tooltip-list">${rows.slice(0, 4).join("")}</div>`
+          : `<div class="map-tooltip-body"><span>Disponible</span></div>`;
+      } else if (entries.length === 0) {
+        const failed = activePlayerId && isRouteFailed(activePlayerId, node.id);
+        bodyHtml = failed
+          ? `<div class="map-tooltip-body"><strong style="color:#fbbf24">✕ Encuentro fallido (sin captura)</strong></div>`
+          : `<div class="map-tooltip-body"><span>Disponible</span></div>`;
       } else {
         const m = entries.find((x) => x.status !== "dead") || entries[0];
         const sp = window.HG_DATA.pokemon[m.speciesId] || { name: "?" };
@@ -1833,6 +1921,19 @@
         const t = actEl.dataset.type;
         ui.typesAtkSelected = ui.typesAtkSelected === t ? null : t;
         renderTypesView();
+      } else if (act === "toggle-failed-route") {
+        const pid = actEl.dataset.player;
+        const nodeId = actEl.dataset.node;
+        if (!pid || !nodeId || !state.players[pid]) return;
+        state.failedRoutes = state.failedRoutes || {};
+        state.failedRoutesUpdatedAt = state.failedRoutesUpdatedAt || {};
+        const cur = Array.isArray(state.failedRoutes[pid]) ? [...state.failedRoutes[pid]] : [];
+        const idx = cur.indexOf(nodeId);
+        if (idx !== -1) cur.splice(idx, 1);
+        else cur.push(nodeId);
+        state.failedRoutes[pid] = cur;
+        state.failedRoutesUpdatedAt[pid] = Date.now();
+        commitState();
       } else if (act === "adjust-life") {
         const pid = actEl.dataset.player;
         const delta = parseInt(actEl.dataset.delta, 10) || 0;
