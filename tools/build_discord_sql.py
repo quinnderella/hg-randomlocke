@@ -163,9 +163,9 @@ begin
     if v_new_adj < v_old_adj then
       v_pick := floor(random() * 3)::int;
       v_msg := case v_pick
-        when 0 then format('¡Madre mía, chavales! **%s** se acaba de dejar %s vida(s) por el camino. ¡A espabilar, tío, que esto se complica!', v_pname, (v_old_adj - v_new_adj))
-        when 1 then format('¡Pero qué desastre, tío! **%s** pierde %s vida(s). Ojito que las vidas vuelan en el Randomlocke, eh...', v_pname, (v_old_adj - v_new_adj))
-        else format('F en el chat, chavales... **%s** palma %s vida(s) (wipe o caído liberado). ¡Qué sufrimiento!', v_pname, (v_old_adj - v_new_adj))
+        when 0 then format('¡Madre mía! **%s** se acaba de dejar %s vida(s) por el camino. ¡A espabilar, tío, que esto se va al mondongo!', v_pname, (v_old_adj - v_new_adj))
+        when 1 then format('¡Pero qué desastre, macho! **%s** pierde %s vida(s). Ni IlloJuan palma vidas tan rápido, eh.', v_pname, (v_old_adj - v_new_adj))
+        else format('F en el chat... **%s** palma %s vida(s) (wipe o caído liberado). ¡Qué sufrimiento!', v_pname, (v_old_adj - v_new_adj))
       end;
       v_embeds := v_embeds || jsonb_build_object(
         'title', format('💔 ¡Vida al hoyo! · %s', v_pname),
@@ -210,10 +210,10 @@ begin
         if (v_mon->>'status') = 'dead' and not v_old_was_dead then
           v_pick := floor(random() * 4)::int;
           v_msg := case v_pick
-            when 0 then format('¡No me fastidies, tío! Se nos ha ido **%s** (%s · Nv.%s) de **%s**... F en el chat, chavales, qué pena más grande.', v_nick, v_sp_name, v_lv, v_pname)
-            when 1 then format('¡Madre mía, qué drama! **%s** (%s · Nv.%s) acaba de caer y va directo a la Caja 18 de **%s**. Un minuto de silencio, chavales.', v_nick, v_sp_name, v_lv, v_pname)
-            when 2 then format('¡Ay, pobrecillo! **%s** pierde a **%s** (%s · Nv.%s) en combate. Esto duele muchísimo, eh...', v_pname, v_nick, v_sp_name, v_lv)
-            else format('Qué desastre, chavales... **%s** (%s · Nv.%s) de **%s** no lo ha contado. Descansa en paz, crack.', v_nick, v_sp_name, v_lv, v_pname)
+            when 0 then format('¡No me fastidies, tío! Se nos ha ido **%s** (%s · Nv.%s) de **%s**... Directo pal mondongo y a la Caja 18. F en el chat.', v_nick, v_sp_name, v_lv, v_pname)
+            when 1 then format('¡Me cago en la leche! **%s** pierde a **%s** (%s · Nv.%s) en combate. Ni IlloJuan la lía así, macho... qué pena más grande.', v_pname, v_nick, v_sp_name, v_lv)
+            when 2 then format('¡Ay, pobrecillo! **%s** (%s · Nv.%s) de **%s** ha caído. Un minuto de silencio, que esto duele muchísimo, eh.', v_nick, v_sp_name, v_lv, v_pname)
+            else format('Qué desastre, tío... **%s** (%s · Nv.%s) de **%s** no lo ha contado. Descansa en paz, crack.', v_nick, v_sp_name, v_lv, v_pname)
           end;
           v_embeds := v_embeds || jsonb_build_object(
             'title', format('🪦 ¡F en el chat! Ha caído %s · %s', v_nick, v_pname),
@@ -231,18 +231,18 @@ begin
         -- 2b) Primer Pokémon de ruta capturado (o Shiny)
         elsif not v_old_had_pid then
           if v_shiny then
-            v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO, CHAVALES! ¡¡UN SHINY!! **%s** acaba de pillar a **%s** (%s · Nv.%s). ¡Esto es historia de Pokémon, tío!', v_pname, v_nick, v_sp_name, v_lv);
+            v_msg := format('¡PERO QUÉ ME ESTÁS CONTANDO! ¡¡UN SHINY!! **%s** acaba de pillar a **%s** (%s · Nv.%s). ¡Llama a IlloJuan ahora mismo que esto es historia de Pokémon, tío!', v_pname, v_nick, v_sp_name, v_lv);
           else
             v_pick := floor(random() * 4)::int;
             v_msg := case v_pick
-              when 0 then format('¡Ojito, chavales! **%s** acaba de cazar a **%s** (%s · Nv.%s). ¡Vaya bicharraco se ha llevado, eh!', v_pname, v_nick, v_sp_name, v_lv)
-              when 1 then format('¡Pero bueno! **%s** ficha a **%s** (%s · Nv.%s) para el equipo. Se vienen cositas...', v_pname, v_nick, v_sp_name, v_lv)
-              when 2 then format('A ver, a ver... **%s** atrapa a **%s** (%s · Nv.%s). ¡Ni tan mal, chavales, qué pintaza!', v_pname, v_nick, v_sp_name, v_lv)
+              when 0 then format('¡Ojito! **%s** acaba de cazar a **%s** (%s · Nv.%s). ¡Vaya bicharraco! Que se lo enseñen a IlloJuan, que se va a quedar loco.', v_pname, v_nick, v_sp_name, v_lv)
+              when 1 then format('¡Pero bueno! **%s** ficha a **%s** (%s · Nv.%s) para el equipo. Ni tan mal, ¿eh? Se vienen cositas.', v_pname, v_nick, v_sp_name, v_lv)
+              when 2 then format('A ver, a ver... **%s** atrapa a **%s** (%s · Nv.%s). Esto huele a buen mondongo, tío.', v_pname, v_nick, v_sp_name, v_lv)
               else format('¡Qué barbaridad! **%s** se saca de la manga a **%s** (%s · Nv.%s). ¡A ver qué tal sale este bicho!', v_pname, v_nick, v_sp_name, v_lv)
             end;
           end if;
           v_embeds := v_embeds || jsonb_build_object(
-            'title', format('%s · %s', case when v_shiny then '✨ ¡¡SHINY, CHAVALES!!' else '🎯 ¡Ojito, nueva captura!' end, v_pname),
+            'title', format('%s · %s', case when v_shiny then '✨ ¡¡UN SHINY!!' else '🎯 ¡Ojito, nueva captura!' end, v_pname),
             'description', format(
               '%s%s',
               v_msg,
@@ -266,9 +266,9 @@ begin
       if v_gym is not null then
         v_pick := floor(random() * 3)::int;
         v_msg := case v_pick
-          when 0 then format('¡Vaya paliza, chavales! **%s** se ha pasado por la piedra a **%s** y se lleva la **%s** (%s). ¡Qué barbaridad!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
+          when 0 then format('¡Vaya paliza! **%s** se ha pasado por la piedra a **%s** y se lleva la **%s** (%s). ¡Esto ni IlloJuan se lo pasa tan limpio!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
           when 1 then format('¡Brutal, eh! **%s** acaba de tumbar a **%s** y ya tiene la **%s** en el bolsillo (%s). ¡Esto es cine!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
-          else format('¡A ver quién frena a **%s**! Victoria sobre **%s** y **%s** pa'' la saca (%s). ¡A seguir así, chavales!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
+          else format('¡Qué barbaridad! **%s** revienta a **%s** y **%s** pa'' la saca (%s). ¡Mondongo puro y duro!', v_pname, v_gym->>'leader', v_gym->>'badge', v_gym->>'region')
         end;
         v_embeds := v_embeds || jsonb_build_object(
           'title', format('🏅 ¡Gimnasio a la saca! · %s', v_pname),
