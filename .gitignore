@@ -1,5 +1,6 @@
 # Local runtime & Python build artifacts (keep GitHub Pages deploy clean)
 js/live-local.js
+supabase/discord_webhook.local.sql
 watcher/build/
 watcher/dist/
 watcher/*.spec
