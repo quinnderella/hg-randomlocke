@@ -379,7 +379,7 @@ begin
       url := v_webhook,
       headers := '{{"Content-Type":"application/json"}}'::jsonb,
       body := jsonb_build_object(
-        'username', 'Knekro',
+        'username', 'Kenkro',
         'embeds', (select jsonb_agg(e) from (select value as e from jsonb_array_elements(v_embeds) limit 10) sub)
       )
     );
