@@ -35,13 +35,25 @@ GYMS_MAP = {
 }
 
 
-def build_sql(webhook_placeholder: str, mention_tag: str = "@here") -> str:
+def build_sql(
+    webhook_placeholder: str,
+    mention_tag: str = "@here",
+    player_mentions: dict[str, str] | None = None,
+) -> str:
     gd_raw = (ROOT / "js" / "gamedata.js").read_text(encoding="utf-8")
     gd = json.loads(gd_raw[gd_raw.index("window.HG_DATA = ") + 17 :].strip().rstrip(";"))
     species_map = {str(p["id"]): p["name"] for p in gd["pokemon"] if p}
 
+    mentions_map = player_mentions or {
+        "charlie": "Charlie",
+        "kaqui": "Kaqui",
+        "berzek": "Berzek",
+        "koke": "Koke",
+    }
+
     sp_json = json.dumps(species_map, ensure_ascii=False, separators=(",", ":")).replace("'", "''")
     gm_json = json.dumps(GYMS_MAP, ensure_ascii=False, separators=(",", ":")).replace("'", "''")
+    mn_json = json.dumps(mentions_map, ensure_ascii=False, separators=(",", ":")).replace("'", "''")
 
     return f"""-- ============================================================================
 -- HeartGold Randomlocke · Alertas de Discord estilo Knekro (Supabase pg_net)
@@ -96,6 +108,7 @@ declare
   v_embeds jsonb := '[]'::jsonb;
   v_species jsonb := '{sp_json}'::jsonb;
   v_gyms jsonb := '{gm_json}'::jsonb;
+  v_mentions jsonb := '{mn_json}'::jsonb;
   v_colors jsonb := '{{"charlie":16103746,"kaqui":3718648,"berzek":16007006,"koke":3462041}}'::jsonb;
   v_pid text;
   v_old_p jsonb;
@@ -125,6 +138,16 @@ declare
   v_pick int;
   v_msg text;
   v_ping_here boolean := false;
+  v_extra_mentions text := '';
+  v_content text := '';
+  v_earned_badges text[] := array[]::text[];
+  v_check_pid text;
+  v_old_have_cnt int;
+  v_new_have_cnt int;
+  v_missing_pid text;
+  v_missing_name text;
+  v_missing_mention text;
+  v_badge_thumb text;
   -- Per-player batch accumulators (1 compact embed per save)
   v_catch_cnt int;
   v_catch_lines text;
@@ -375,18 +398,107 @@ begin
           'color', 16103746,
           'thumbnail', jsonb_build_object('url', format('https://play.pokemonshowdown.com/sprites/trainers/%s.png', v_gym->>'sprite'))
         );
+        if not (v_badge = any(v_earned_badges)) then
+          v_earned_badges := array_append(v_earned_badges, v_badge);
+        end if;
       end if;
     end loop;
   end loop;
 
+  -- 4) PROGRESO GRUPAL DE GIMNASIOS (3/4 -> apurar al que falta · 4/4 -> toca PvP)
+  for v_badge in select unnest(v_earned_badges) loop
+    v_gym := v_gyms->v_badge;
+    if v_gym is null then
+      continue;
+    end if;
+
+    v_old_have_cnt := 0;
+    v_new_have_cnt := 0;
+    v_missing_pid := null;
+
+    for v_check_pid in select unnest(array['charlie', 'kaqui', 'berzek', 'koke']) loop
+      if exists (
+        select 1
+          from jsonb_array_elements_text(coalesce(OLD.state->'players'->v_check_pid->'badges', '[]'::jsonb)) b
+         where b = v_badge
+      ) then
+        v_old_have_cnt := v_old_have_cnt + 1;
+      end if;
+
+      if exists (
+        select 1
+          from jsonb_array_elements_text(coalesce(NEW.state->'players'->v_check_pid->'badges', '[]'::jsonb)) b
+         where b = v_badge
+      ) then
+        v_new_have_cnt := v_new_have_cnt + 1;
+      else
+        v_missing_pid := v_check_pid;
+      end if;
+    end loop;
+
+    if (v_badge like 'johto_%' and v_badge <> 'johto_league') or v_badge like 'kanto_%' then
+      v_badge_thumb := format('https://quinnderella.github.io/hg-randomlocke/assets/badges/%s.png', v_badge);
+    else
+      v_badge_thumb := format('https://play.pokemonshowdown.com/sprites/trainers/%s.png', v_gym->>'sprite');
+    end if;
+
+    -- Solo falta 1 persona (3/4)
+    if v_new_have_cnt = 3 and v_old_have_cnt < 3 and v_missing_pid is not null then
+      v_missing_name := coalesce(NEW.state->'players'->v_missing_pid->>'name', initcap(v_missing_pid));
+      v_missing_mention := coalesce(v_mentions->>v_missing_pid, v_missing_name);
+      if position(v_missing_mention in v_extra_mentions) = 0 then
+        v_extra_mentions := trim(v_extra_mentions || ' ' || v_missing_mention);
+      end if;
+
+      v_pick := floor(random() * 4)::int;
+      v_msg := case v_pick
+        when 0 then format('¡Espabila, %s! Ya se han pasado a **%s** los otros 3 y solo quedas tú para el PvP, tío. ¡Deja de dar vueltas que esto se va al mondongo!', v_missing_mention, v_gym->>'leader')
+        when 1 then format('Oye %s, ¡que ya están 3 de 4 con la **%s**! Ni IlloJuan tarda tanto en pasarse un gimnasio, macho. ¡A darle caña!', v_missing_mention, v_gym->>'badge')
+        when 2 then format('¡Pero bueno, %s! Toda la peña esperando con la **%s** lista pa'' darse de tortas en el PvP y tú aún sin tumbar a **%s**. ¡Venga, dale gas, tío!', v_missing_mention, v_gym->>'badge', v_gym->>'leader')
+        else format('¡Atención! Solo falta %s contra **%s** (%s). Como sigas así nos jubilamos antes del combate PvP, eh. ¡A por esa medalla!', v_missing_mention, v_gym->>'leader', v_gym->>'badge')
+      end;
+
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('⏳ ¡Solo falta %s! (3/4 · %s)', v_missing_name, v_gym->>'badge'),
+        'description', v_msg,
+        'color', 16750848,
+        'thumbnail', jsonb_build_object('url', v_badge_thumb)
+      );
+
+    -- Todos completaron el gimnasio (4/4)
+    elsif v_new_have_cnt = 4 and v_old_have_cnt < 4 then
+      v_ping_here := true;
+      v_pick := floor(random() * 3)::int;
+      v_msg := case v_pick
+        when 0 then format('¡SE VIENE, SE VIENE! Los 4 ya tenéis la **%s** tras tumbar a **%s**. ¡A prepararse los equipos que toca PvP y esto va a ser puro cine!', v_gym->>'badge', v_gym->>'leader')
+        when 1 then format('¡4 de 4 con la **%s**! Ya no hay excusas, tío: preparad los equipos que toca darse de tortas en el PvP. ¡Mondongo total!', v_gym->>'badge')
+        else format('¡Brutal! Los 4 habéis pasado por la piedra a **%s** (**%s**). Que llame alguien a IlloJuan porque el PvP de ahora va a ser histórico.', v_gym->>'leader', v_gym->>'badge')
+      end;
+
+      v_embeds := v_embeds || jsonb_build_object(
+        'title', format('⚔️ ¡4/4 completado · Hora del PvP! (%s)', v_gym->>'badge'),
+        'description', v_msg,
+        'color', 5763719,
+        'thumbnail', jsonb_build_object('url', v_badge_thumb)
+      );
+    end if;
+  end loop;
+
   if jsonb_array_length(v_embeds) > 0 then
+    v_content := trim(
+      concat_ws(
+        ' ',
+        case when v_ping_here then '{mention_tag}' else null end,
+        nullif(v_extra_mentions, '')
+      )
+    );
     perform net.http_post(
       url := v_webhook,
       headers := '{{"Content-Type":"application/json"}}'::jsonb,
       body := jsonb_build_object(
         'username', 'Kenkro',
-        'content', case when v_ping_here then '{mention_tag}' else '' end,
-        'allowed_mentions', jsonb_build_object('parse', jsonb_build_array('roles', 'everyone')),
+        'content', v_content,
+        'allowed_mentions', jsonb_build_object('parse', jsonb_build_array('roles', 'users', 'everyone')),
         'embeds', (select jsonb_agg(e) from (select value as e from jsonb_array_elements(v_embeds) limit 10) sub)
       )
     );
