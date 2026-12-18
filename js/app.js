@@ -245,11 +245,9 @@
     return { text: `Hace ${Math.floor(sec / 3600)}h`, active: false };
   }
 
-  function badgeSvg(color, num) {
-    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="${color}" fill-opacity="0.32" stroke="${color}" stroke-width="2"/>
-      <text x="12" y="15.5" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="800" font-family="monospace">${num}</text>
-    </svg>`;
+  function renderBadgeIcon(gymId, label, size) {
+    const px = size || 22;
+    return `<img class="badge-img" src="assets/badges/${escapeHtml(gymId)}.png" width="${px}" height="${px}" alt="${escapeHtml(label || gymId)}" loading="lazy">`;
   }
 
   function renderTypeBadges(speciesId) {
@@ -396,7 +394,7 @@
         .map((g) => {
           const earned = (p.badges || []).includes(g.id);
           const statusTxt = earned ? "Ganada" : "Pendiente";
-          return `<span class="badge-slot ${earned ? "earned" : ""}" role="img" aria-label="Medalla ${escapeHtml(g.badge)} (${escapeHtml(g.leader)}): ${statusTxt}" title="Medalla ${escapeHtml(g.badge)} — ${escapeHtml(g.leader)} (Cap Nv.${g.cap}): ${statusTxt}">${badgeSvg(g.color, g.num)}</span>`;
+          return `<span class="badge-slot ${earned ? "earned" : ""}" title="Medalla ${escapeHtml(g.badge)} — ${escapeHtml(g.leader)} (Cap Nv.${g.cap}): ${statusTxt}">${renderBadgeIcon(g.id, `Medalla ${g.badge}`, 22)}</span>`;
         })
         .join("");
 
@@ -1205,7 +1203,7 @@
         return `
           <button type="button" class="gym-list-item ${active ? "active" : ""}" data-action="select-gym" data-gym="${g.id}" aria-pressed="${active}">
             <div style="display:flex;align-items:center;gap:10px;min-width:0">
-              ${badgeSvg(g.color, g.num)}
+              <span class="gym-badge-thumb">${renderBadgeIcon(g.id, g.badge, 26)}</span>
               <div style="min-width:0">
                 <div style="font-weight:700;font-size:0.9rem;color:var(--color-foreground)">${escapeHtml(g.leader)} · ${escapeHtml(g.city)}</div>
                 <div style="font-size:0.76rem;color:var(--color-muted-foreground)">${escapeHtml(g.badge)} · ${g.trainers} entrenadores</div>
@@ -1252,8 +1250,8 @@
                 <img class="pixel-sprite" src="${getTrainerSpriteUrl(activeGym.sprite)}" width="48" height="48" alt="Líder ${escapeHtml(activeGym.leader)}">
               </div>
               <div>
-                <h2 class="panel-title" style="font-size:1.15rem">Gimnasio #${activeGym.num} · ${escapeHtml(activeGym.leader)}</h2>
-                <div style="font-size:0.84rem;color:var(--color-muted-foreground)">${escapeHtml(activeGym.badge)} · ${escapeHtml(activeGym.city)} (${activeGym.region === "johto" ? "Johto" : "Kanto"})</div>
+                <h2 class="panel-title" style="font-size:1.15rem;display:flex;align-items:center;gap:8px">${renderBadgeIcon(activeGym.id, activeGym.badge, 24)}<span>${escapeHtml(activeGym.badge)} · ${escapeHtml(activeGym.leader)}</span></h2>
+                <div style="font-size:0.84rem;color:var(--color-muted-foreground)">Gimnasio #${activeGym.num} · ${escapeHtml(activeGym.city)} (${activeGym.region === "johto" ? "Johto" : "Kanto"})</div>
               </div>
             </div>
             <button type="button" class="btn btn-ghost-gold btn-compact" data-action="locate-gym-on-map" data-gym="${activeGym.id}" data-node="${activeGym.mapNodeId}" data-region="${activeGym.region}">
