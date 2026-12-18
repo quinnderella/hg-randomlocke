@@ -35,7 +35,7 @@ GYMS_MAP = {
 }
 
 
-def build_sql(webhook_placeholder: str) -> str:
+def build_sql(webhook_placeholder: str, mention_tag: str = "@here") -> str:
     gd_raw = (ROOT / "js" / "gamedata.js").read_text(encoding="utf-8")
     gd = json.loads(gd_raw[gd_raw.index("window.HG_DATA = ") + 17 :].strip().rstrip(";"))
     species_map = {str(p["id"]): p["name"] for p in gd["pokemon"] if p}
@@ -385,8 +385,8 @@ begin
       headers := '{{"Content-Type":"application/json"}}'::jsonb,
       body := jsonb_build_object(
         'username', 'Kenkro',
-        'content', case when v_ping_here then '@here' else '' end,
-        'allowed_mentions', jsonb_build_object('parse', jsonb_build_array('everyone')),
+        'content', case when v_ping_here then '{mention_tag}' else '' end,
+        'allowed_mentions', jsonb_build_object('parse', jsonb_build_array('roles', 'everyone')),
         'embeds', (select jsonb_agg(e) from (select value as e from jsonb_array_elements(v_embeds) limit 10) sub)
       )
     );

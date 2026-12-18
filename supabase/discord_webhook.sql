@@ -341,7 +341,7 @@ begin
       body := jsonb_build_object(
         'username', 'Kenkro',
         'content', case when v_ping_here then '@here' else '' end,
-        'allowed_mentions', jsonb_build_object('parse', jsonb_build_array('everyone')),
+        'allowed_mentions', jsonb_build_object('parse', jsonb_build_array('roles', 'everyone')),
         'embeds', (select jsonb_agg(e) from (select value as e from jsonb_array_elements(v_embeds) limit 10) sub)
       )
     );
