@@ -394,7 +394,9 @@
         .map((g) => {
           const earned = (p.badges || []).includes(g.id);
           const statusTxt = earned ? "Ganada" : "Pendiente";
-          return `<span class="badge-slot ${earned ? "earned" : ""}" title="Medalla ${escapeHtml(g.badge)} — ${escapeHtml(g.leader)} (Cap Nv.${g.cap}): ${statusTxt}">${renderBadgeIcon(g.id, `Medalla ${g.badge}`, 22)}</span>`;
+          const gymMeta = (window.HG_GYMS_DATA || []).find((x) => x.id === g.id);
+          const cityTxt = gymMeta ? ` · ${gymMeta.city}` : "";
+          return `<span class="badge-slot ${earned ? "earned" : ""}" role="button" tabindex="0" data-action="open-gym-badge" data-gym="${g.id}" data-badge-gym="${g.id}" data-badge-earned="${earned ? "1" : "0"}" aria-label="Medalla ${escapeHtml(g.badge)} — ${escapeHtml(g.leader)}${escapeHtml(cityTxt)} (Cap Nv.${g.cap}): ${statusTxt}">${renderBadgeIcon(g.id, `Medalla ${g.badge}`, 22)}</span>`;
         })
         .join("");
 
@@ -1203,7 +1205,7 @@
         return `
           <button type="button" class="gym-list-item ${active ? "active" : ""}" data-action="select-gym" data-gym="${g.id}" aria-pressed="${active}">
             <div style="display:flex;align-items:center;gap:10px;min-width:0">
-              <span class="gym-badge-thumb">${renderBadgeIcon(g.id, g.badge, 26)}</span>
+              <span class="gym-badge-thumb" data-badge-gym="${g.id}">${renderBadgeIcon(g.id, g.badge, 26)}</span>
               <div style="min-width:0">
                 <div style="font-weight:700;font-size:0.9rem;color:var(--color-foreground)">${escapeHtml(g.leader)} · ${escapeHtml(g.city)}</div>
                 <div style="font-size:0.76rem;color:var(--color-muted-foreground)">${escapeHtml(g.badge)} · ${g.trainers} entrenadores</div>
@@ -1250,7 +1252,7 @@
                 <img class="pixel-sprite" src="${getTrainerSpriteUrl(activeGym.sprite)}" width="48" height="48" alt="Líder ${escapeHtml(activeGym.leader)}">
               </div>
               <div>
-                <h2 class="panel-title" style="font-size:1.15rem;display:flex;align-items:center;gap:8px">${renderBadgeIcon(activeGym.id, activeGym.badge, 24)}<span>${escapeHtml(activeGym.badge)} · ${escapeHtml(activeGym.leader)}</span></h2>
+                <h2 class="panel-title" style="font-size:1.15rem;display:flex;align-items:center;gap:8px"><span style="display:inline-flex" data-badge-gym="${activeGym.id}">${renderBadgeIcon(activeGym.id, activeGym.badge, 24)}</span><span>${escapeHtml(activeGym.badge)} · ${escapeHtml(activeGym.leader)}</span></h2>
                 <div style="font-size:0.84rem;color:var(--color-muted-foreground)">Gimnasio #${activeGym.num} · ${escapeHtml(activeGym.city)} (${activeGym.region === "johto" ? "Johto" : "Kanto"})</div>
               </div>
             </div>
@@ -1880,6 +1882,16 @@
       } else if (act === "select-gym") {
         ui.selectedGymId = actEl.dataset.gym;
         renderGymsView();
+      } else if (act === "open-gym-badge") {
+        const g = (window.HG_GYMS_DATA || []).find((x) => x.id === actEl.dataset.gym);
+        if (g) {
+          ui.selectedGymRegion = g.region;
+          ui.selectedGymId = g.id;
+          ui.activeTab = "gyms";
+          hideBadgeTooltip();
+          renderAll();
+          window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+        }
       } else if (act === "locate-gym-on-map") {
         ui.selectedMapRegion = actEl.dataset.region || "full";
         ui.selectedMapNodeId = actEl.dataset.node;
@@ -2075,6 +2087,123 @@
     if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
       reducedMotionQuery.addEventListener("change", () => renderAll());
     }
+
+    bindBadgeTooltipHandlers();
+  }
+
+  let activeBadgeTooltipKey = null;
+
+  function hideBadgeTooltip() {
+    const tip = document.getElementById("badgeTooltip");
+    activeBadgeTooltipKey = null;
+    if (!tip) return;
+    tip.classList.remove("visible");
+    tip.setAttribute("aria-hidden", "true");
+  }
+
+  function populateBadgeTooltip(tip, gymId, earnedAttr) {
+    const g = (window.HG_GYMS_DATA || []).find((x) => x.id === gymId);
+    if (!g) return false;
+    const regionLabel = g.region === "kanto" ? "Kanto" : "Johto";
+    const statusHtml =
+      earnedAttr === "1"
+        ? `<span class="badge-tooltip-status earned">✓ Medalla ganada</span>`
+        : earnedAttr === "0"
+        ? `<span class="badge-tooltip-status">Pendiente</span>`
+        : "";
+    tip.style.setProperty("--badge-accent", g.color || "#f5b942");
+    tip.innerHTML = `
+      <div class="badge-tooltip-medal">
+        <img src="assets/badges/${escapeHtml(g.id)}.png" width="46" height="46" alt="${escapeHtml(g.badge)}">
+      </div>
+      <div class="badge-tooltip-info">
+        <div class="badge-tooltip-title">${escapeHtml(g.badge)}</div>
+        <div class="badge-tooltip-gym">Gimnasio #${g.num} · ${escapeHtml(g.city)}</div>
+        <div class="badge-tooltip-meta">Líder: ${escapeHtml(g.leader)} · Cap Nv.${g.cap} · ${regionLabel}</div>
+        ${statusHtml}
+      </div>`;
+    return true;
+  }
+
+  function positionBadgeTooltip(tip, clientX, clientY) {
+    const pad = 10;
+    const offsetX = 16;
+    const offsetY = 16;
+    const tipW = tip.offsetWidth || 250;
+    const tipH = tip.offsetHeight || 86;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = clientX + offsetX;
+    if (left + tipW + pad > vw) {
+      left = clientX - tipW - offsetX;
+    }
+    left = Math.max(pad, Math.min(vw - tipW - pad, left));
+
+    let top = clientY - tipH - offsetY;
+    if (top < pad) {
+      top = clientY + offsetY + 4;
+    }
+    top = Math.max(pad, Math.min(vh - tipH - pad, top));
+
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+  }
+
+  function bindBadgeTooltipHandlers() {
+    const tip = document.getElementById("badgeTooltip");
+    if (!tip) return;
+
+    document.addEventListener("mousemove", (e) => {
+      const el = e.target && e.target.closest ? e.target.closest("[data-badge-gym]") : null;
+      if (!el) {
+        if (activeBadgeTooltipKey !== null) hideBadgeTooltip();
+        return;
+      }
+      const gymId = el.dataset.badgeGym;
+      const earnedAttr = el.dataset.badgeEarned ?? "";
+      const key = `${gymId}|${earnedAttr}`;
+      if (activeBadgeTooltipKey !== key) {
+        if (!populateBadgeTooltip(tip, gymId, earnedAttr)) {
+          hideBadgeTooltip();
+          return;
+        }
+        activeBadgeTooltipKey = key;
+        tip.classList.add("visible");
+        tip.setAttribute("aria-hidden", "false");
+      }
+      positionBadgeTooltip(tip, e.clientX, e.clientY);
+    });
+
+    document.addEventListener("mouseleave", hideBadgeTooltip);
+    window.addEventListener("scroll", hideBadgeTooltip, { passive: true });
+    window.addEventListener("blur", hideBadgeTooltip);
+
+    document.addEventListener("focusin", (e) => {
+      const el = e.target && e.target.closest ? e.target.closest("[data-badge-gym]") : null;
+      if (!el) return;
+      const gymId = el.dataset.badgeGym;
+      const earnedAttr = el.dataset.badgeEarned ?? "";
+      if (!populateBadgeTooltip(tip, gymId, earnedAttr)) return;
+      activeBadgeTooltipKey = `${gymId}|${earnedAttr}`;
+      tip.classList.add("visible");
+      tip.setAttribute("aria-hidden", "false");
+      const rect = el.getBoundingClientRect();
+      positionBadgeTooltip(tip, rect.left + rect.width / 2, rect.top);
+    });
+
+    document.addEventListener("focusout", (e) => {
+      if (e.target && e.target.closest && e.target.closest("[data-badge-gym]")) {
+        hideBadgeTooltip();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && document.activeElement && document.activeElement.dataset.action === "open-gym-badge") {
+        e.preventDefault();
+        document.activeElement.click();
+      }
+    });
   }
 
   function init() {
