@@ -34,7 +34,7 @@ from sav_sync import (
     push_player_to_supabase,
 )
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 APP_TITLE = f"HGLockeSync · melonDS · v{APP_VERSION}"
 DEFAULT_UPDATE_MANIFEST_URL = "https://quinnderella.github.io/hg-randomlocke/version.json"
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -230,7 +230,8 @@ def stop_background_watcher() -> bool:
 
 def load_initial_settings() -> dict[str, Any]:
     defaults: dict[str, Any] = {
-        "playerId": "charlie",
+        "playerId": "",
+        "playerConfirmed": False,
         "savPath": "",
         "box18IsDead": True,
         "liveRamEnabled": True,
@@ -254,8 +255,11 @@ def load_initial_settings() -> dict[str, Any]:
         try:
             data = json.loads(user_cfg.read_text(encoding="utf-8"))
             for k, v in data.items():
-                if v not in (None, "") or k in ("savPath", "box18IsDead", "liveRamEnabled", "backgroundEnabled"):
+                if v not in (None, "") or k in ("savPath", "box18IsDead", "liveRamEnabled", "backgroundEnabled", "playerConfirmed"):
                     defaults[k] = v
+            # Auto-migrate existing v1.0/v1.1 configs that already saved a valid playerId
+            if "playerConfirmed" not in data and defaults.get("playerId") in PLAYER_DEFAULTS:
+                defaults["playerConfirmed"] = True
         except Exception:
             pass
 
@@ -378,9 +382,17 @@ def run_headless_background_daemon() -> None:
                 break
 
             sav_str = str(cfg.get("savPath") or "").strip()
-            player_id = str(cfg.get("playerId") or "charlie")
+            player_id = str(cfg.get("playerId") or "").strip()
+            player_confirmed = bool(cfg.get("playerConfirmed", False))
             box18_dead = bool(cfg.get("box18IsDead", True))
             live_ram = bool(cfg.get("liveRamEnabled", True))
+
+            if not player_confirmed or player_id not in PLAYER_DEFAULTS:
+                for _ in range(15):
+                    if stop_flag.exists():
+                        return
+                    time.sleep(0.1)
+                continue
             if player_id != last_player:
                 last_sav_hash = None
                 last_fp = None
@@ -565,7 +577,11 @@ class HGLockeSyncApp:
         self.ram_reader = MelonDSLiveReader()
         self.cfg = load_initial_settings()
 
-        self.player_var = tk.StringVar(value=self.cfg.get("playerId", "charlie"))
+        raw_pid = str(self.cfg.get("playerId") or "").strip()
+        if raw_pid not in PLAYER_DEFAULTS:
+            raw_pid = ""
+        self.confirmed_player: str = raw_pid if (raw_pid and bool(self.cfg.get("playerConfirmed", False))) else ""
+        self.player_var = tk.StringVar(value=raw_pid)
         self.sav_var = tk.StringVar(value=self.cfg.get("savPath", ""))
         self.box18_var = tk.BooleanVar(value=bool(self.cfg.get("box18IsDead", True)))
         self.live_ram_var = tk.BooleanVar(value=bool(self.cfg.get("liveRamEnabled", True)))
@@ -575,7 +591,12 @@ class HGLockeSyncApp:
         self.room_var = tk.StringVar(value=self.cfg.get("roomId", "hg-johto-locke"))
 
         self.bg_badge_var = tk.StringVar(value="")
-        self.status_var = tk.StringVar(value="Elige tu nombre. Detecta melonDS en vivo o tu archivo .sav.")
+        init_status = (
+            f"Listo como {PLAYER_DEFAULTS[self.confirmed_player]['name']}. Detectando melonDS o .sav..."
+            if self.confirmed_player
+            else "⚠️ Paso 1: elige TU nombre arriba y presiona 'Confirmar y Sync' (aún no sube nada)."
+        )
+        self.status_var = tk.StringVar(value=init_status)
         self.summary_var = tk.StringVar(value="Esperando partida...")
         self.update_btn_var = tk.StringVar(value="⬆️ Buscar Update")
         self.pending_update: dict[str, Any] | None = None
@@ -648,7 +669,7 @@ class HGLockeSyncApp:
                 text=pname,
                 variable=self.player_var,
                 value=pid,
-                command=self._on_player_or_rule_changed,
+                command=self._on_player_clicked,
                 indicatoron=False,
                 bg="#0b111d",
                 fg=fg,
@@ -699,7 +720,7 @@ class HGLockeSyncApp:
             s_frame,
             text="⚡ Leer RAM de melonDS en vivo (actualiza al instante sin guardar)",
             variable=self.live_ram_var,
-            command=self._on_player_or_rule_changed,
+            command=self._on_rule_changed,
             bg=card,
             fg="#6ee7b7",
             selectcolor="#0b111d",
@@ -712,7 +733,7 @@ class HGLockeSyncApp:
             s_frame,
             text="Caja 18 del PC (o cajas MUERTOS / RIP) = Cementerio (-1 vida)",
             variable=self.box18_var,
-            command=self._on_player_or_rule_changed,
+            command=self._on_rule_changed,
             bg=card,
             fg=muted,
             selectcolor="#0b111d",
@@ -785,8 +806,8 @@ class HGLockeSyncApp:
         bot.pack(fill="x")
         tk.Button(
             bot,
-            text="🔄 Probar Sync",
-            command=self._force_sync,
+            text="🔄 Confirmar y Sync",
+            command=self._confirm_and_sync,
             bg="#1e293b",
             fg=fg,
             relief="flat",
@@ -866,12 +887,17 @@ class HGLockeSyncApp:
             self.bg_badge_lbl.configure(fg="#94a3b8")
 
     def _enable_background_and_close(self) -> None:
+        pid = self.player_var.get().strip()
+        if pid not in PLAYER_DEFAULTS:
+            messagebox.showwarning(APP_TITLE, "Primero elige quién eres arriba (Charlie, Kaqui, Berzek o Koke).")
+            return
         sav = self.sav_var.get().strip()
         if not self.live_ram_var.get() and (not sav or not Path(sav).exists()):
             messagebox.showwarning(APP_TITLE, "Activa la lectura en vivo de melonDS o selecciona tu archivo .sav.")
             return
+        self.confirmed_player = pid
         self.cfg["backgroundEnabled"] = True
-        self._save_current_cfg(background_enabled=True)
+        self._save_current_cfg(background_enabled=True, player_confirmed=True)
         set_startup_registered(True)
         spawn_background_watcher()
         self.stop_event.set()
@@ -918,23 +944,60 @@ class HGLockeSyncApp:
         if chosen:
             self.sav_var.set(chosen)
             self._save_current_cfg()
+            if self.confirmed_player:
+                self._force_sync()
+
+    def _on_player_clicked(self) -> None:
+        new_pid = self.player_var.get().strip()
+        if self.confirmed_player and new_pid != self.confirmed_player:
+            old_name = PLAYER_DEFAULTS[self.confirmed_player]["name"]
+            new_name = PLAYER_DEFAULTS[new_pid]["name"]
+            ok = messagebox.askyesno(
+                APP_TITLE,
+                f"⚠️ Estabas sincronizando como {old_name}.\n\n"
+                f"¿Seguro que quieres cambiar a {new_name}?\n"
+                f"Solo cambia esto si realmente eres {new_name}: si eliges el nombre de un amigo "
+                f"sobreescribirás su partida en la página.",
+            )
+            if not ok:
+                self.player_var.set(self.confirmed_player)
+                self._refresh_radio_colors()
+                return
+            self.confirmed_player = ""
+        self._refresh_radio_colors()
+        self._save_current_cfg(player_confirmed=bool(self.confirmed_player))
+        if not self.confirmed_player and new_pid in PLAYER_DEFAULTS:
+            p_label = PLAYER_DEFAULTS[new_pid]["name"]
+            self.status_var.set(f"⚠️ Seleccionaste {p_label} (sin subir aún). Presiona 'Confirmar y Sync' o 'Dejar Activo en 2º Plano'.")
+
+    def _on_rule_changed(self) -> None:
+        self._save_current_cfg()
+        if self.confirmed_player:
             self._force_sync()
 
-    def _on_player_or_rule_changed(self) -> None:
-        self._refresh_radio_colors()
-        self._save_current_cfg()
+    def _confirm_and_sync(self) -> None:
+        pid = self.player_var.get().strip()
+        if pid not in PLAYER_DEFAULTS:
+            messagebox.showwarning(APP_TITLE, "Primero elige quién eres arriba (Charlie, Kaqui, Berzek o Koke).")
+            return
+        self.confirmed_player = pid
+        self._save_current_cfg(player_confirmed=True)
         self._force_sync()
 
     def _save_cloud_and_sync(self) -> None:
         self._save_current_cfg()
-        self._force_sync()
+        if self.confirmed_player:
+            self._force_sync()
         messagebox.showinfo(APP_TITLE, "Configuración de nube guardada.")
 
-    def _save_current_cfg(self, background_enabled: bool | None = None) -> None:
+    def _save_current_cfg(self, background_enabled: bool | None = None, player_confirmed: bool | None = None) -> None:
         if background_enabled is None:
             background_enabled = bool(self.cfg.get("backgroundEnabled", True))
+        if player_confirmed is None:
+            player_confirmed = bool(self.confirmed_player and self.confirmed_player == self.player_var.get().strip())
         self.cfg = {
-            "playerId": self.player_var.get(),
+            "playerId": self.player_var.get().strip(),
+            "playerConfirmed": bool(player_confirmed),
             "savPath": self.sav_var.get().strip(),
             "box18IsDead": self.box18_var.get(),
             "liveRamEnabled": self.live_ram_var.get(),
@@ -1077,7 +1140,25 @@ class HGLockeSyncApp:
                 try:
                     fp = compute_snapshot_fingerprint(parsed)
                     now_ts = time.time()
-                    if fp != self.last_fp and (now_ts - self.last_push_ts >= 2.0 or not from_ram):
+                    if not self.confirmed_player or self.confirmed_player != self.player_var.get().strip():
+                        # Show local preview only — NEVER push until the player explicitly confirms who they are!
+                        lives_left = max(0, 15 - len(parsed["dead"]))
+                        team_names = ", ".join(f"{m['nickname']} (Nv.{m['level']})" for m in parsed["party"]) or "Sin equipo"
+                        sel = self.player_var.get().strip()
+                        hint = (
+                            f"⚠️ Vista previa local ({src_label}) · Presiona 'Confirmar y Sync' como {PLAYER_DEFAULTS[sel]['name']} para subir."
+                            if sel in PLAYER_DEFAULTS
+                            else f"⚠️ Vista previa local ({src_label}) · Elige tu nombre arriba antes de sincronizar."
+                        )
+                        self.root.after(0, lambda h=hint: self.status_var.set(h))
+                        self.root.after(
+                            0,
+                            lambda ll=lives_left, b=len(parsed["badges"]), bx=len(parsed["box"]), dd=len(parsed["dead"]), tn=team_names: self.summary_var.set(
+                                f"❤️ {ll}/15 vidas · 🏅 {b} medallas · 📦 {bx} caja · 🪦 {dd} caídos\n"
+                                f"Equipo: {tn}"
+                            ),
+                        )
+                    elif fp != self.last_fp and (now_ts - self.last_push_ts >= 2.0 or not from_ram):
                         self._publish_parsed(parsed, fp, src_label)
                 except Exception as exc:
                     self.root.after(0, lambda msg=str(exc): self.status_var.set(f"⚠️ Error sincronizando: {msg}"))

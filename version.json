@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "downloadUrl": "https://github.com/quinnderella/hg-randomlocke/releases/latest/download/HGLockeSync.exe",
-  "sha256": "b61fa2c51e2861b6312ac1e35dde9af1b97dac8f28483dfab98c8eb807ef7eba",
-  "notes": "Lectura en vivo desde la RAM de melonDS (actualiza capturas, HP, medallas y Caja 18 al instante sin guardar, con respaldo automatico de .sav) + fix de nombres con espacios/emojis."
+  "sha256": "d031a038fab34815adf34370ca023c10d7bc8b5fd2a43bcfead63d341e76c55c",
+  "notes": "Proteccion anti-sobreescritura: ya no sube nada antes de elegir y confirmar tu nombre, y pide confirmacion antes de cambiar de jugador para no pisar la partida de un amigo."
 }
