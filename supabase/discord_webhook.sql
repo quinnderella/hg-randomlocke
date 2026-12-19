@@ -454,6 +454,73 @@ $$;
 revoke all on function private.notify_discord_locke_events() from public, anon, authenticated;
 revoke all on function private.clean_gen4_nick(text) from public, anon, authenticated;
 
+-- Escudo anti-clones: bloquea que un jugador pise por error el perfil de otro
+-- con los mismos Pokemon (PIDs unicos de 32 bits) aunque use una version vieja del .exe.
+create or replace function private.guard_duplicate_player_sync()
+returns trigger
+language plpgsql
+security definer
+set search_path = private, public
+as $$
+declare
+  v_pid text;
+  v_other text;
+  v_new_p jsonb;
+  v_old_p jsonb;
+  v_new_len int;
+  v_overlap int;
+  v_state jsonb := NEW.state;
+begin
+  if coalesce((NEW.state->>'isDemo')::boolean, false) then
+    return NEW;
+  end if;
+
+  for v_pid in select unnest(array['charlie', 'kaqui', 'berzek', 'koke']) loop
+    v_old_p := coalesce(OLD.state->'players'->v_pid, '{}'::jsonb);
+    v_new_p := coalesce(NEW.state->'players'->v_pid, '{}'::jsonb);
+    v_new_len := jsonb_array_length(coalesce(v_new_p->'pokemon', '[]'::jsonb));
+
+    if (v_new_p->'pokemon') is distinct from (v_old_p->'pokemon') and v_new_len > 0 then
+      for v_other in select unnest(array['charlie', 'kaqui', 'berzek', 'koke']) loop
+        if v_other = v_pid then
+          continue;
+        end if;
+
+        select count(*)
+          into v_overlap
+          from (
+            select distinct (m->>'pid') as pid
+              from jsonb_array_elements(coalesce(v_new_p->'pokemon', '[]'::jsonb)) m
+             where m->>'pid' is not null
+          ) np
+          join (
+            select distinct (om->>'pid') as pid
+              from jsonb_array_elements(coalesce(OLD.state->'players'->v_other->'pokemon', '[]'::jsonb)) om
+             where om->>'pid' is not null
+          ) op on op.pid = np.pid;
+
+        if v_overlap >= 2 or (v_overlap = 1 and v_new_len = 1) then
+          v_state := jsonb_set(v_state, array['players', v_pid], v_old_p, true);
+          exit;
+        end if;
+      end loop;
+    end if;
+  end loop;
+
+  NEW.state := v_state;
+  return NEW;
+end;
+$$;
+
+revoke all on function private.guard_duplicate_player_sync() from public, anon, authenticated;
+
+drop trigger if exists trg_locke_rooms_guard_dupes on public.locke_rooms;
+create trigger trg_locke_rooms_guard_dupes
+  before update of state on public.locke_rooms
+  for each row
+  when (OLD.state is distinct from NEW.state)
+  execute function private.guard_duplicate_player_sync();
+
 drop trigger if exists trg_locke_rooms_discord on public.locke_rooms;
 create trigger trg_locke_rooms_discord
   after update of state on public.locke_rooms
