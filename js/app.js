@@ -1660,13 +1660,21 @@
     const btnText = done ? "Editar" : ready ? "Anotar resultado" : "Elegir cruce";
     const btnCls = !done && ready ? "btn-gold" : "";
 
+    const deleteBtn =
+      stageKey === "third"
+        ? `<button type="button" class="btn btn-icon-only" style="min-width:30px;min-height:30px;padding:4px" data-action="delete-match" data-id="${escapeHtml(match.id)}" title="Omitir partido de 3er lugar en esta ronda" aria-label="Omitir partido de 3er lugar">${ICONS.trash}</button>`
+        : "";
+
     return `
       <div class="bracket-match ${stageCls} ${done ? "is-done" : ""}">
         <div class="bracket-match-top">
           <span class="bracket-stage-pill ${pillCls}">${stageLabel}</span>
-          <button type="button" class="btn ${btnCls} btn-compact" data-action="edit-match" data-id="${escapeHtml(match.id)}">
-            ${btnText}
-          </button>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button type="button" class="btn ${btnCls} btn-compact" data-action="edit-match" data-id="${escapeHtml(match.id)}">
+              ${btnText}
+            </button>
+            ${deleteBtn}
+          </div>
         </div>
         <div class="bracket-slots">
           ${renderBracketSlotHtml(p1, match.score1, done && match.winner === p1, done && match.winner !== p1, placeholder1)}
@@ -1717,13 +1725,24 @@
               </div>
             </div>`;
         };
+        const hasThird = Boolean(b.third);
         podiumHtml = `
-          <div class="pvp-podium" aria-label="Podio Post-${escapeHtml(gym.leader)}">
+          <div class="pvp-podium ${hasThird ? "" : "two-col"}" aria-label="Podio Post-${escapeHtml(gym.leader)}">
             ${makePodiumCard(1, "first", champId, `Campeón Post-${gym.leader}`)}
             ${makePodiumCard(2, "second", runnerId, "Subcampeón")}
-            ${makePodiumCard(3, "third", thirdId, "Tercer Lugar")}
+            ${hasThird ? makePodiumCard(3, "third", thirdId, "Tercer Lugar") : ""}
           </div>`;
       }
+
+      const thirdSectionHtml = b.third
+        ? `<div class="bracket-third-divider"><span>Perdedores de Semis</span></div>
+           ${renderBracketMatchCard(b.third, "third", "Perdedor Semifinal 1", "Perdedor Semifinal 2", eff.thirdP1, eff.thirdP2)}`
+        : `<div style="display:flex;justify-content:center;margin-top:-4px">
+             <button type="button" class="btn btn-compact" style="font-size:0.74rem;opacity:0.78" data-action="add-third-place">
+               ${ICONS.plus}
+               <span>Agregar partido de 3er Lugar</span>
+             </button>
+           </div>`;
 
       bracketHtml = `
         <div class="bracket-arena">
@@ -1742,8 +1761,7 @@
           <div class="bracket-center-col">
             <div class="bracket-col-head"><span>Campeonato · Post-${escapeHtml(gym.leader)}</span><span>Ganadores</span></div>
             ${renderBracketMatchCard(b.final, "final", "Ganador Semifinal 1", "Ganador Semifinal 2", eff.finalP1, eff.finalP2)}
-            <div class="bracket-third-divider"><span>Perdedores de Semis</span></div>
-            ${renderBracketMatchCard(b.third, "third", "Perdedor Semifinal 1", "Perdedor Semifinal 2", eff.thirdP1, eff.thirdP2)}
+            ${thirdSectionHtml}
           </div>
 
           <div class="bracket-arm" aria-hidden="true">
@@ -2240,6 +2258,28 @@
         document.getElementById("cloudRoomId").value = cfg.roomId || "hg-johto-locke";
         document.getElementById("cloudEnabled").checked = Boolean(cfg.enabled);
         openModal("cloudModal", actEl);
+      } else if (act === "add-third-place") {
+        const gymId = ui.selectedPvpGym;
+        const tid = `b_${gymId}_third`;
+        const b = getBracketForGym(gymId);
+        if (!b.third) {
+          const eff = getEffectiveBracketPlayers(b);
+          const now = Date.now();
+          state.deletedIds = (state.deletedIds || []).filter((id) => id !== tid);
+          state.matches.push({
+            id: tid,
+            milestoneId: gymId,
+            stage: "third",
+            p1: eff.thirdP1,
+            p2: eff.thirdP2,
+            score1: null,
+            score2: null,
+            winner: null,
+            createdAt: now,
+            updatedAt: now,
+          });
+          commitState();
+        }
       } else if (act === "create-empty-bracket") {
         const gymId = ui.selectedPvpGym;
         createOrResetBracket(gymId, [["berzek", "koke"], ["kaqui", "charlie"]]);
