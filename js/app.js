@@ -271,7 +271,7 @@
   function computePvpStats() {
     const stats = {};
     for (const pid of PLAYER_ORDER) {
-      stats[pid] = { playerId: pid, played: 0, wins: 0, losses: 0, diff: 0, points: 0 };
+      stats[pid] = { playerId: pid, played: 0, wins: 0, losses: 0, titles: 0, diff: 0, points: 0 };
     }
     for (const m of state.matches || []) {
       if (!m || !m.winner || m.score1 === null || m.score2 === null) continue;
@@ -285,15 +285,17 @@
       if (m.winner === m.p1) {
         s1.wins++;
         s1.points += 3;
+        if (m.stage === "final") s1.titles++;
         s2.losses++;
       } else {
         s2.wins++;
         s2.points += 3;
+        if (m.stage === "final") s2.titles++;
         s1.losses++;
       }
     }
     const sorted = Object.values(stats).sort(
-      (a, b) => b.points - a.points || b.diff - a.diff || b.wins - a.wins
+      (a, b) => b.points - a.points || b.titles - a.titles || b.diff - a.diff || b.wins - a.wins
     );
     return { byPlayer: stats, sorted };
   }
@@ -1537,8 +1539,127 @@
   }
 
   /* ============================
-     VIEW 4: POST-GYM PVP
+     VIEW 4: POST-GYM PVP BRACKET
      ============================ */
+  const BRACKET_STAGE_LABELS = {
+    semi1: "Semifinal 1",
+    semi2: "Semifinal 2",
+    final: "Gran Final",
+    third: "3er Lugar",
+  };
+
+  function getBracketForGym(gymId) {
+    const list = (state.matches || []).filter((m) => m.milestoneId === gymId);
+    const semi1 = list.find((m) => m.stage === "semi1") || null;
+    const semi2 = list.find((m) => m.stage === "semi2") || null;
+    const finalM = list.find((m) => m.stage === "final") || null;
+    const thirdM = list.find((m) => m.stage === "third") || null;
+    const extras = list.filter((m) => !["semi1", "semi2", "final", "third"].includes(m.stage));
+    return { semi1, semi2, final: finalM, third: thirdM, extras, hasBracket: Boolean(semi1 || semi2 || finalM || thirdM) };
+  }
+
+  function createOrResetBracket(gymId, pairs) {
+    const now = Date.now();
+    const ids = [`b_${gymId}_semi1`, `b_${gymId}_semi2`, `b_${gymId}_final`, `b_${gymId}_third`];
+    // Remove deleted tombstones for these deterministic bracket IDs so recreation syncs cleanly
+    state.deletedIds = (state.deletedIds || []).filter((id) => !ids.includes(id));
+    state.matches = (state.matches || []).filter((m) => !(m.milestoneId === gymId && ["semi1", "semi2", "final", "third"].includes(m.stage)));
+
+    const [[a1, a2], [b1, b2]] = pairs;
+    state.matches.push(
+      { id: ids[0], milestoneId: gymId, stage: "semi1", p1: a1, p2: a2, score1: null, score2: null, winner: null, createdAt: now + 1, updatedAt: now + 1 },
+      { id: ids[1], milestoneId: gymId, stage: "semi2", p1: b1, p2: b2, score1: null, score2: null, winner: null, createdAt: now + 2, updatedAt: now + 2 },
+      { id: ids[2], milestoneId: gymId, stage: "final", p1: null, p2: null, score1: null, score2: null, winner: null, createdAt: now + 3, updatedAt: now + 3 },
+      { id: ids[3], milestoneId: gymId, stage: "third", p1: null, p2: null, score1: null, score2: null, winner: null, createdAt: now + 4, updatedAt: now + 4 }
+    );
+  }
+
+  function syncBracketFinals(gymId) {
+    const b = getBracketForGym(gymId);
+    if (!b.semi1 || !b.semi2) return;
+    const now = Date.now();
+
+    const w1 = b.semi1.winner || null;
+    const l1 = w1 ? (w1 === b.semi1.p1 ? b.semi1.p2 : b.semi1.p1) : null;
+    const w2 = b.semi2.winner || null;
+    const l2 = w2 ? (w2 === b.semi2.p1 ? b.semi2.p2 : b.semi2.p1) : null;
+
+    if (b.final) {
+      const changed = b.final.p1 !== w1 || b.final.p2 !== w2;
+      if (changed) {
+        b.final.p1 = w1;
+        b.final.p2 = w2;
+        b.final.score1 = null;
+        b.final.score2 = null;
+        b.final.winner = null;
+        b.final.updatedAt = now + 1;
+      }
+    }
+    if (b.third) {
+      const changed = b.third.p1 !== l1 || b.third.p2 !== l2;
+      if (changed) {
+        b.third.p1 = l1;
+        b.third.p2 = l2;
+        b.third.score1 = null;
+        b.third.score2 = null;
+        b.third.winner = null;
+        b.third.updatedAt = now + 2;
+      }
+    }
+  }
+
+  function renderBracketSlotHtml(pid, score, isWinner, isLoser, placeholder) {
+    if (!pid || !state.players[pid]) {
+      return `
+        <div class="bracket-slot is-tbd">
+          <div class="bracket-slot-player"><span>${escapeHtml(placeholder)}</span></div>
+          <span class="bracket-slot-score">—</span>
+        </div>`;
+    }
+    const pl = state.players[pid];
+    const cls = isWinner ? "is-winner" : isLoser ? "is-loser" : "";
+    return `
+      <div class="bracket-slot ${cls}" style="--slot-accent:${pl.accent}">
+        <div class="bracket-slot-player">
+          <img class="pixel-sprite" src="${getTrainerSpriteUrl(pl.avatar)}" width="28" height="28" alt="">
+          <span>${escapeHtml(pl.name)}</span>
+        </div>
+        <span class="bracket-slot-score tabular">${score !== null && score !== undefined ? score : "—"}</span>
+      </div>`;
+  }
+
+  function renderBracketMatchCard(match, stageKey, placeholder1, placeholder2) {
+    if (!match) return "";
+    const done = Boolean(match.winner);
+    const ready = Boolean(match.p1 && match.p2);
+    const stageCls = stageKey === "final" ? "is-final" : stageKey === "third" ? "is-third" : "";
+    const pillCls = stageKey === "final" ? "final" : stageKey === "third" ? "third" : "";
+    const stageLabel =
+      stageKey === "final"
+        ? "Gran Final · 1° y 2°"
+        : stageKey === "third"
+        ? "3er Lugar · 3° y 4°"
+        : BRACKET_STAGE_LABELS[stageKey] || stageKey;
+
+    const btnHtml = ready
+      ? `<button type="button" class="btn ${done ? "" : "btn-gold"} btn-compact" data-action="edit-match" data-id="${escapeHtml(match.id)}">
+           ${done ? "Editar" : "Anotar resultado"}
+         </button>`
+      : `<span style="font-size:0.74rem;color:var(--color-muted-foreground)">Esperando semis</span>`;
+
+    return `
+      <div class="bracket-match ${stageCls} ${done ? "is-done" : ""}">
+        <div class="bracket-match-top">
+          <span class="bracket-stage-pill ${pillCls}">${stageLabel}</span>
+          ${btnHtml}
+        </div>
+        <div class="bracket-slots">
+          ${renderBracketSlotHtml(match.p1, match.score1, done && match.winner === match.p1, done && match.winner !== match.p1, placeholder1)}
+          ${renderBracketSlotHtml(match.p2, match.score2, done && match.winner === match.p2, done && match.winner !== match.p2, placeholder2)}
+        </div>
+      </div>`;
+  }
+
   function renderPvpView() {
     const root = document.getElementById("viewPvp");
     if (!root) return;
@@ -1548,8 +1669,81 @@
       (g) => `<option value="${g.id}" ${g.id === gym.id ? "selected" : ""}>Medalla ${g.num}: Post-${g.leader} (Cap Nv.${g.cap})</option>`
     ).join("");
 
-    const roundMatches = (state.matches || []).filter((m) => m.milestoneId === gym.id);
-    const matchesHtml = roundMatches
+    const b = getBracketForGym(gym.id);
+
+    let bracketHtml = "";
+    if (b.hasBracket) {
+      const champId = b.final && b.final.winner ? b.final.winner : null;
+      const runnerId = champId ? (champId === b.final.p1 ? b.final.p2 : b.final.p1) : null;
+      const thirdId = b.third && b.third.winner ? b.third.winner : null;
+
+      let podiumHtml = "";
+      if (champId || thirdId) {
+        const makePodiumCard = (rankNum, cls, pid, subtitle) => {
+          if (!pid || !state.players[pid]) {
+            return `
+              <div class="podium-item ${cls}">
+                <span class="podium-rank">${rankNum}°</span>
+                <div>
+                  <div style="font-weight:700;font-size:0.86rem;color:var(--color-muted-foreground)">Por definir</div>
+                  <div style="font-size:0.74rem;color:var(--color-muted-foreground)">${subtitle}</div>
+                </div>
+              </div>`;
+          }
+          const pl = state.players[pid];
+          return `
+            <div class="podium-item ${cls}">
+              <span class="podium-rank">${rankNum}°</span>
+              <img class="pixel-sprite" src="${getTrainerSpriteUrl(pl.avatar)}" width="30" height="30" alt="">
+              <div style="min-width:0">
+                <div style="font-weight:700;font-size:0.9rem;color:${pl.accent};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(pl.name)}</div>
+                <div style="font-size:0.74rem;color:var(--color-muted-foreground)">${subtitle}</div>
+              </div>
+            </div>`;
+        };
+        podiumHtml = `
+          <div class="pvp-podium" aria-label="Podio Post-${escapeHtml(gym.leader)}">
+            ${makePodiumCard(1, "first", champId, `Campeón Post-${gym.leader}`)}
+            ${makePodiumCard(2, "second", runnerId, "Subcampeón")}
+            ${makePodiumCard(3, "third", thirdId, "Tercer Lugar")}
+          </div>`;
+      }
+
+      bracketHtml = `
+        <div class="bracket-board">
+          <div class="bracket-col">
+            <div class="bracket-col-head"><span>Semifinales</span><span>Al mejor de 1</span></div>
+            ${renderBracketMatchCard(b.semi1, "semi1", "Jugador 1", "Jugador 2")}
+            ${renderBracketMatchCard(b.semi2, "semi2", "Jugador 3", "Jugador 4")}
+          </div>
+
+          <div class="bracket-connectors" aria-hidden="true">
+            <svg class="bracket-connector-svg" viewBox="0 0 44 220" fill="none">
+              <path d="M0 44 H22 V104 H44" stroke="rgba(245,185,66,0.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M0 176 H22 V104" stroke="rgba(245,185,66,0.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="22" cy="104" r="3.5" fill="#f5b942"/>
+            </svg>
+          </div>
+
+          <div class="bracket-col">
+            <div class="bracket-col-head"><span>Final y 3er Lugar</span><span>Avance automático</span></div>
+            ${renderBracketMatchCard(b.final, "final", "Ganador Semifinal 1", "Ganador Semifinal 2")}
+            ${renderBracketMatchCard(b.third, "third", "Perdedor Semifinal 1", "Perdedor Semifinal 2")}
+          </div>
+        </div>
+        ${podiumHtml}`;
+    } else {
+      bracketHtml = `
+        <div style="padding:26px 16px;text-align:center;color:var(--color-muted-foreground)">
+          <div style="margin-bottom:12px">Todavía no hay llave creada para <strong style="color:var(--color-foreground)">Post-${escapeHtml(gym.leader)}</strong>.</div>
+          <button type="button" class="btn btn-gold btn-compact" data-action="shuffle-bracket">
+            ${ICONS.swords}
+            <span>Sortear Semifinales + Final + 3er Lugar</span>
+          </button>
+        </div>`;
+    }
+
+    const extrasHtml = b.extras
       .map((m) => {
         const p1 = state.players[m.p1] || { name: m.p1, avatar: "ethan" };
         const p2 = state.players[m.p2] || { name: m.p2, avatar: "silver" };
@@ -1589,6 +1783,7 @@
             <td><strong style="color:${pl.accent}">${escapeHtml(pl.name)}</strong></td>
             <td>${r.played}</td>
             <td>${r.wins} - ${r.losses}</td>
+            <td>${r.titles > 0 ? `<strong style="color:var(--color-primary-bright)">${r.titles}</strong>` : "0"}</td>
             <td>${r.diff >= 0 ? `+${r.diff}` : r.diff}</td>
             <td><strong style="color:var(--color-primary-bright)">${r.points} pts</strong></td>
           </tr>`;
@@ -1599,25 +1794,30 @@
       <section class="panel" style="margin-bottom:20px" aria-labelledby="pvpRoundHeading">
         <div class="panel-header">
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-            <h2 class="panel-title" id="pvpRoundHeading">${ICONS.swords} <span>Peleas Post-Gimnasio</span></h2>
+            ${gym.id !== "johto_league" ? `<span class="pvp-header-badge" data-badge-gym="${gym.id}">${renderBadgeIcon(gym.id, `Medalla ${gym.badge}`, 24)}</span>` : ""}
+            <h2 class="panel-title" id="pvpRoundHeading">${ICONS.swords} <span>Torneo Post-Gimnasio</span></h2>
             <label for="pvpGymSelect" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Seleccionar ronda de gimnasio</label>
             <select id="pvpGymSelect" class="select-input">${gymOpts}</select>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost-gold btn-compact" data-action="gen-round-robin">
+            <button type="button" class="btn btn-ghost-gold btn-compact" data-action="shuffle-bracket">
               ${ICONS.refresh}
-              <span>Todos vs Todos (6)</span>
+              <span>${b.hasBracket ? "Re-sortear Semis" : "Sortear Semis"}</span>
             </button>
-            <button type="button" class="btn btn-gold btn-compact" data-action="new-match">
+            <button type="button" class="btn btn-compact" data-action="new-match">
               ${ICONS.plus}
-              <span>Agregar Pelea</span>
+              <span>Pelea Extra</span>
             </button>
           </div>
         </div>
+        ${bracketHtml}
         ${
-          matchesHtml
-            ? `<div class="matches-grid">${matchesHtml}</div>`
-            : `<div style="padding:24px;text-align:center;color:var(--color-muted-foreground)">Todavía no hay peleas registradas para Post-${escapeHtml(gym.leader)}.</div>`
+          extrasHtml
+            ? `<div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--color-border)">
+                 <div style="font-size:0.74rem;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--color-muted-foreground);margin-bottom:10px">Peleas Extra</div>
+                 <div class="matches-grid">${extrasHtml}</div>
+               </div>`
+            : ""
         }
       </section>
 
@@ -1633,6 +1833,7 @@
                 <th scope="col">Jugador</th>
                 <th scope="col">PJ</th>
                 <th scope="col">G - P</th>
+                <th scope="col">Títulos</th>
                 <th scope="col">Dif. Pokes</th>
                 <th scope="col">Puntos</th>
               </tr>
@@ -1766,6 +1967,14 @@
     const existing = matchId ? (state.matches || []).find((m) => m.id === matchId) : null;
     ui.editingMatchId = existing ? existing.id : null;
     const gymId = existing ? existing.milestoneId : ui.selectedPvpGym;
+    const gym = JOHTO_GYMS.find((g) => g.id === gymId);
+    const titleEl = document.getElementById("matchModalTitle");
+    if (titleEl) {
+      const stageTxt = existing && existing.stage && BRACKET_STAGE_LABELS[existing.stage]
+        ? `${BRACKET_STAGE_LABELS[existing.stage]}${gym ? ` · Post-${gym.leader}` : ""}`
+        : `Resultado Pelea${gym ? ` · Post-${gym.leader}` : ""}`;
+      titleEl.textContent = stageTxt;
+    }
     document.getElementById("matchMilestoneId").value = gymId;
 
     const errBox = document.getElementById("matchFormError");
@@ -1779,8 +1988,8 @@
     const p2 = document.getElementById("matchP2");
     p1.innerHTML = opts;
     p2.innerHTML = opts;
-    p1.value = existing ? existing.p1 : "charlie";
-    p2.value = existing ? existing.p2 : "kaqui";
+    p1.value = existing && existing.p1 ? existing.p1 : "charlie";
+    p2.value = existing && existing.p2 ? existing.p2 : "kaqui";
     p1.disabled = Boolean(existing);
     p2.disabled = Boolean(existing);
 
@@ -1981,31 +2190,20 @@
         document.getElementById("cloudRoomId").value = cfg.roomId || "hg-johto-locke";
         document.getElementById("cloudEnabled").checked = Boolean(cfg.enabled);
         openModal("cloudModal", actEl);
-      } else if (act === "gen-round-robin") {
+      } else if (act === "shuffle-bracket") {
         const gymId = ui.selectedPvpGym;
-        const existing = (state.matches || []).filter((m) => m.milestoneId === gymId);
-        const pairs = new Set(existing.map((m) => [m.p1, m.p2].sort().join("_")));
-        const now = Date.now();
-        let n = 0;
-        for (let i = 0; i < PLAYER_ORDER.length; i++) {
-          for (let j = i + 1; j < PLAYER_ORDER.length; j++) {
-            const a = PLAYER_ORDER[i];
-            const b = PLAYER_ORDER[j];
-            if (pairs.has([a, b].sort().join("_"))) continue;
-            n++;
-            state.matches.push({
-              id: `m_${gymId}_${a}_${b}_${now + n}`,
-              milestoneId: gymId,
-              p1: a,
-              p2: b,
-              score1: null,
-              score2: null,
-              winner: null,
-              createdAt: now + n,
-              updatedAt: now + n,
-            });
-          }
+        const b = getBracketForGym(gymId);
+        const anyPlayed = [b.semi1, b.semi2, b.final, b.third].some((m) => m && m.winner);
+        if (anyPlayed && !window.confirm("Ya hay resultados anotados en esta llave. ¿Seguro que quieres re-sortear y reiniciar las semifinales?")) {
+          return;
         }
+        const pool = [...PLAYER_ORDER];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        createOrResetBracket(gymId, [[pool[0], pool[1]], [pool[2], pool[3]]]);
+        showToast("Llave de semifinales sorteada.");
         commitState();
       } else if (act === "new-match") {
         openMatchModal(null, actEl);
@@ -2053,6 +2251,9 @@
           m.score2 = s2;
           m.winner = winner;
           m.updatedAt = now;
+          if (m.stage === "semi1" || m.stage === "semi2") {
+            syncBracketFinals(m.milestoneId);
+          }
         }
       } else {
         state.matches.push({
