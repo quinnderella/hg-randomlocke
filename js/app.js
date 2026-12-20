@@ -325,6 +325,7 @@
   function closeModal(modalId) {
     const id = modalId || ui.activeModalId;
     if (!id) return;
+    hideMoveTooltip();
     const modal = document.getElementById(id);
     if (modal) modal.hidden = true;
     ui.activeModalId = null;
@@ -1996,7 +1997,16 @@
     const item = (mon.itemId && d.itemsEs[mon.itemId]) || "Ninguno";
     const nature = typeof mon.natureId === "number" ? d.naturesEs[mon.natureId] : "—";
     const movesHtml = (mon.moves || [])
-      .map((m) => `<span class="move-chip">${escapeHtml(typeof m === "number" ? d.movesEs[m] : m)}</span>`)
+      .map((m) => {
+        const mid = typeof m === "number" ? m : null;
+        const mName = mid !== null ? (d.movesEs[mid] || `#${mid}`) : String(m);
+        const mv = mid !== null && window.HG_MOVES ? window.HG_MOVES[String(mid)] : null;
+        const typeColor = mv && d.typesInfo && d.typesInfo[mv.t] ? d.typesInfo[mv.t].color : "#94a3b8";
+        if (mid !== null && mv) {
+          return `<button type="button" class="move-chip" data-move-id="${mid}" style="--move-accent:${typeColor}" aria-label="${escapeHtml(mName)}: ${escapeHtml(mv.d)}"><span class="move-type-dot" aria-hidden="true"></span><span class="move-chip-name">${escapeHtml(mName)}</span></button>`;
+        }
+        return `<span class="move-chip"><span class="move-chip-name">${escapeHtml(mName)}</span></span>`;
+      })
       .join("");
 
     document.getElementById("inspectTitle").textContent = `${cleanNick(mon.nickname)} (${p.name})`;
@@ -2423,6 +2433,109 @@
     }
 
     bindBadgeTooltipHandlers();
+    bindMoveTooltipHandlers();
+  }
+
+  let activeMoveTooltipId = null;
+
+  function hideMoveTooltip() {
+    const tip = document.getElementById("moveTooltip");
+    activeMoveTooltipId = null;
+    if (!tip) return;
+    tip.classList.remove("visible");
+    tip.setAttribute("aria-hidden", "true");
+  }
+
+  function populateMoveTooltip(tip, moveId) {
+    const mv = window.HG_MOVES && window.HG_MOVES[String(moveId)];
+    const d = window.HG_DATA;
+    if (!mv || !d) return false;
+    const name = d.movesEs[Number(moveId)] || `#${moveId}`;
+    const typeInfo = ACCESSIBLE_TYPES[mv.t] || ACCESSIBLE_TYPES.unknown;
+    const typeHex = (d.typesInfo && d.typesInfo[mv.t] && d.typesInfo[mv.t].color) || "#f5b942";
+    const catMap = {
+      physical: { label: "Físico", cls: "physical" },
+      special: { label: "Especial", cls: "special" },
+      status: { label: "Estado", cls: "status" },
+    };
+    const cat = catMap[mv.c] || catMap.status;
+    const prioHtml =
+      mv.pr && mv.pr !== 0
+        ? `<div class="move-stat-box"><div class="move-stat-lbl">Prio</div><div class="move-stat-val" style="color:${mv.pr > 0 ? "#6ee7b7" : "#fbbf24"}">${mv.pr > 0 ? `+${mv.pr}` : mv.pr}</div></div>`
+        : "";
+
+    tip.style.setProperty("--move-accent", typeHex);
+    tip.innerHTML = `
+      <div class="move-tooltip-head">
+        <div class="move-tooltip-name">${escapeHtml(name)}</div>
+        <div class="move-tooltip-tags">
+          <span class="type-dot" style="--type-bg:${typeInfo.bg};--type-fg:${typeInfo.fg};--type-border:${typeInfo.border}">${typeInfo.es}</span>
+          <span class="move-cat-pill ${cat.cls}">${cat.label}</span>
+        </div>
+      </div>
+      <div class="move-tooltip-stats">
+        <div class="move-stat-box">
+          <div class="move-stat-lbl">Potencia</div>
+          <div class="move-stat-val">${mv.pw !== null && mv.pw !== undefined ? mv.pw : "—"}</div>
+        </div>
+        <div class="move-stat-box">
+          <div class="move-stat-lbl">Precisión</div>
+          <div class="move-stat-val">${mv.ac !== null && mv.ac !== undefined ? `${mv.ac}%` : "—"}</div>
+        </div>
+        <div class="move-stat-box">
+          <div class="move-stat-lbl">PP</div>
+          <div class="move-stat-val">${mv.pp !== null && mv.pp !== undefined ? mv.pp : "—"}</div>
+        </div>
+        ${prioHtml}
+      </div>
+      <div class="move-tooltip-desc">${escapeHtml(mv.d || "Sin descripción disponible.")}</div>`;
+    return true;
+  }
+
+  function bindMoveTooltipHandlers() {
+    const tip = document.getElementById("moveTooltip");
+    if (!tip) return;
+
+    document.addEventListener("mousemove", (e) => {
+      const el = e.target && e.target.closest ? e.target.closest("[data-move-id]") : null;
+      if (!el) {
+        if (activeMoveTooltipId !== null) hideMoveTooltip();
+        return;
+      }
+      const mid = el.dataset.moveId;
+      if (activeMoveTooltipId !== mid) {
+        if (!populateMoveTooltip(tip, mid)) {
+          hideMoveTooltip();
+          return;
+        }
+        activeMoveTooltipId = mid;
+        tip.classList.add("visible");
+        tip.setAttribute("aria-hidden", "false");
+      }
+      positionBadgeTooltip(tip, e.clientX, e.clientY);
+    });
+
+    document.addEventListener("mouseleave", hideMoveTooltip);
+    window.addEventListener("scroll", hideMoveTooltip, { passive: true });
+    window.addEventListener("blur", hideMoveTooltip);
+
+    document.addEventListener("focusin", (e) => {
+      const el = e.target && e.target.closest ? e.target.closest("[data-move-id]") : null;
+      if (!el) return;
+      const mid = el.dataset.moveId;
+      if (!populateMoveTooltip(tip, mid)) return;
+      activeMoveTooltipId = mid;
+      tip.classList.add("visible");
+      tip.setAttribute("aria-hidden", "false");
+      const rect = el.getBoundingClientRect();
+      positionBadgeTooltip(tip, rect.left + rect.width / 2, rect.top);
+    });
+
+    document.addEventListener("focusout", (e) => {
+      if (e.target && e.target.closest && e.target.closest("[data-move-id]")) {
+        hideMoveTooltip();
+      }
+    });
   }
 
   let activeBadgeTooltipKey = null;
