@@ -72,7 +72,7 @@
       isDemo: false,
       resetEpoch: 0,
       settingsUpdatedAt: 0,
-      settings: { maxLives: 15 },
+      settings: { maxLives: 10 },
       players: {
         charlie: { id: "charlie", name: "Charlie", avatar: "ethan", accent: "#f5b942", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 0 },
         kaqui: { id: "kaqui", name: "Kaqui", avatar: "silver", accent: "#38bdf8", badges: [], pokemon: [], lastSyncAt: null, updatedAt: 0 },
@@ -229,11 +229,15 @@
   }
 
   function getPlayerLives(player) {
-    const maxLives = Number((state.settings && state.settings.maxLives) || 15);
+    const baseLives = Number((state.settings && state.settings.maxLives) || 10);
+    const pvpBonus = (state.matches || []).filter(
+      (m) => m && m.stage === "final" && m.winner === player.id
+    ).length;
+    const maxLives = baseLives + pvpBonus;
     const deaths = (player.pokemon || []).filter((p) => p.status === "dead").length;
     const adjust = Number((state.lifeAdjust && state.lifeAdjust[player.id]) || 0);
     const current = Math.max(0, Math.min(maxLives, maxLives - deaths + adjust));
-    return { current, maxLives, deaths, adjust };
+    return { current, maxLives, baseLives, pvpBonus, deaths, adjust };
   }
 
   function formatSyncStatus(ts) {
@@ -386,10 +390,12 @@
       const deadList = (p.pokemon || []).filter((m) => m.status === "dead");
       const syncInfo = formatSyncStatus(p.lastSyncAt);
 
-      const lifeClass = lives.current <= 4 ? "danger" : lives.current <= 9 ? "warn" : "";
+      const lifeClass = lives.current <= 3 ? "danger" : lives.current <= 6 ? "warn" : "";
       let pips = "";
       for (let i = 0; i < lives.maxLives; i++) {
-        pips += `<span class="heart-pip ${i < lives.current ? "alive" : ""}"></span>`;
+        const isAlive = i < lives.current;
+        const isBonus = i >= lives.baseLives;
+        pips += `<span class="heart-pip ${isAlive ? "alive" : ""} ${isBonus ? "bonus" : ""}"></span>`;
       }
 
       const badgesHtml = JOHTO_GYMS.slice(0, 8)
@@ -493,10 +499,11 @@
             <div class="lives-box">
               <div class="lives-top-row">
                 <button type="button" class="life-step-btn" data-action="adjust-life" data-player="${pid}" data-delta="-1" ${lives.current <= 0 ? "disabled" : ""} title="Quitar 1 vida (ej. wipe, reinicio o caído liberado)" aria-label="Quitar 1 vida a ${escapeHtml(p.name)}">−</button>
-                <span class="lives-count ${lifeClass}" aria-label="${lives.current} de ${lives.maxLives} vidas restantes">
+                <span class="lives-count ${lifeClass}" aria-label="${lives.current} de ${lives.maxLives} vidas restantes${lives.pvpBonus ? ` (incluye +${lives.pvpBonus} por 1° lugar PvP)` : ""}">
                   ${ICONS.heart}
                   <span>${lives.current} / ${lives.maxLives}</span>
                 </span>
+                ${lives.pvpBonus > 0 ? `<span class="pvp-bonus-life-pill" title="Bono por ganar ${lives.pvpBonus} torneo(s) Post-Gimnasio">+${lives.pvpBonus} PvP</span>` : ""}
                 <button type="button" class="life-step-btn" data-action="adjust-life" data-player="${pid}" data-delta="1" ${lives.current >= lives.maxLives ? "disabled" : ""} title="Sumar 1 vida" aria-label="Sumar 1 vida a ${escapeHtml(p.name)}">+</button>
               </div>
               <div class="hearts-track" aria-hidden="true">${pips}</div>
@@ -1847,6 +1854,7 @@
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
             ${gym.id !== "johto_league" ? `<span class="pvp-header-badge" data-badge-gym="${gym.id}">${renderBadgeIcon(gym.id, `Medalla ${gym.badge}`, 24)}</span>` : ""}
             <h2 class="panel-title" id="pvpRoundHeading">${ICONS.swords} <span>Torneo Post-Gimnasio</span></h2>
+            <span class="pvp-bonus-life-pill" title="Cada 1° lugar en la Gran Final suma +1 vida automáticamente">1° lugar = +1 vida</span>
             <label for="pvpGymSelect" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Seleccionar ronda de gimnasio</label>
             <select id="pvpGymSelect" class="select-input">${gymOpts}</select>
           </div>

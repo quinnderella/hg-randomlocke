@@ -284,7 +284,7 @@ def try_write_local_bridge(player_id: str, parsed: dict[str, Any]) -> bool:
                 "isDemo": False,
                 "resetEpoch": 1000,
                 "settingsUpdatedAt": 1000,
-                "settings": {"maxLives": 15},
+                "settings": {"maxLives": 10},
                 "players": {},
                 "matches": [],
                 "feed": [],
@@ -1142,7 +1142,7 @@ class HGLockeSyncApp:
                     now_ts = time.time()
                     if not self.confirmed_player or self.confirmed_player != self.player_var.get().strip():
                         # Show local preview only — NEVER push until the player explicitly confirms who they are!
-                        lives_left = max(0, 15 - len(parsed["dead"]))
+                        lives_left = max(0, 10 - len(parsed["dead"]))
                         team_names = ", ".join(f"{m['nickname']} (Nv.{m['level']})" for m in parsed["party"]) or "Sin equipo"
                         sel = self.player_var.get().strip()
                         hint = (
@@ -1154,7 +1154,7 @@ class HGLockeSyncApp:
                         self.root.after(
                             0,
                             lambda ll=lives_left, b=len(parsed["badges"]), bx=len(parsed["box"]), dd=len(parsed["dead"]), tn=team_names: self.summary_var.set(
-                                f"❤️ {ll}/15 vidas · 🏅 {b} medallas · 📦 {bx} caja · 🪦 {dd} caídos\n"
+                                f"❤️ {ll}/10 vidas · 🏅 {b} medallas · 📦 {bx} caja · 🪦 {dd} caídos\n"
                                 f"Equipo: {tn}"
                             ),
                         )
@@ -1168,7 +1168,7 @@ class HGLockeSyncApp:
 
     def _publish_parsed(self, parsed: dict[str, Any], fp: str, src_label: str) -> None:
         player_id = self.player_var.get()
-        lives_left = max(0, 15 - len(parsed["dead"]))
+        lives_left = max(0, 10 - len(parsed["dead"]))
         team_names = ", ".join(f"{m['nickname']} (Nv.{m['level']})" for m in parsed["party"]) or "Sin equipo"
 
         sb_url = self.url_var.get().strip()
@@ -1192,7 +1192,7 @@ class HGLockeSyncApp:
         self.root.after(
             0,
             lambda: self.summary_var.set(
-                f"❤️ {lives_left}/15 vidas · 🏅 {len(parsed['badges'])} medallas · 📦 {len(parsed['box'])} caja · 🪦 {len(parsed['dead'])} caídos\n"
+                f"❤️ {lives_left}/10 vidas · 🏅 {len(parsed['badges'])} medallas · 📦 {len(parsed['box'])} caja · 🪦 {len(parsed['dead'])} caídos\n"
                 f"Equipo: {team_names}"
             ),
         )

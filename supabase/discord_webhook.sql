@@ -59,6 +59,8 @@ declare
   v_pname text;
   v_pcolor int;
   v_max_lives int;
+  v_base_lives int;
+  v_pvp_titles int;
   v_old_adj int;
   v_new_adj int;
   v_dead_cnt int;
@@ -125,7 +127,7 @@ begin
     return NEW;
   end if;
 
-  v_max_lives := coalesce((NEW.state->'settings'->>'maxLives')::int, 15);
+  v_base_lives := coalesce((NEW.state->'settings'->>'maxLives')::int, 10);
 
   for v_pid in select unnest(array['charlie', 'kaqui', 'berzek', 'koke']) loop
     v_old_p := coalesce(OLD.state->'players'->v_pid, '{}'::jsonb);
@@ -135,6 +137,14 @@ begin
 
     v_old_adj := coalesce((OLD.state->'lifeAdjust'->>v_pid)::int, 0);
     v_new_adj := coalesce((NEW.state->'lifeAdjust'->>v_pid)::int, 0);
+
+    select count(*)
+      into v_pvp_titles
+      from jsonb_array_elements(coalesce(NEW.state->'matches', '[]'::jsonb)) fm
+     where fm->>'stage' = 'final'
+       and fm->>'winner' = v_pid;
+
+    v_max_lives := v_base_lives + v_pvp_titles;
 
     select count(*)
       into v_dead_cnt

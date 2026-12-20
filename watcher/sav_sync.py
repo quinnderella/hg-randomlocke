@@ -427,7 +427,7 @@ def push_player_to_supabase(
             "isDemo": False,
             "resetEpoch": now_ms,
             "settingsUpdatedAt": now_ms,
-            "settings": {"maxLives": 15},
+            "settings": {"maxLives": 10},
             "players": {
                 pid: {
                     **meta,
