@@ -1114,28 +1114,70 @@ button.poke-slot:hover {
   flex-shrink: 0;
 }
 
-.bracket-board {
+.bracket-arena {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1.12fr) 36px minmax(0, 1fr);
   gap: 0;
-  align-items: stretch;
+  align-items: start;
 }
 
-@media (max-width: 820px) {
-  .bracket-board {
-    grid-template-columns: 1fr;
-    gap: var(--space-lg);
-  }
-  .bracket-connectors {
-    display: none;
-  }
-}
-
-.bracket-col {
+.bracket-wing {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
-  justify-content: space-between;
+  gap: 8px;
+  padding-top: 26px;
+}
+
+.bracket-center-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bracket-arm {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 86px;
+}
+
+.bracket-arm-svg {
+  width: 36px;
+  height: 24px;
+  overflow: visible;
+}
+
+.bracket-third-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-muted-foreground);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 2px 0 -6px;
+}
+
+.bracket-third-divider::before,
+.bracket-third-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+@media (max-width: 960px) {
+  .bracket-arena {
+    grid-template-columns: 1fr;
+    gap: var(--space-md);
+  }
+  .bracket-wing {
+    padding-top: 0;
+  }
+  .bracket-arm {
+    display: none;
+  }
 }
 
 .bracket-col-head {
@@ -1144,24 +1186,10 @@ button.poke-slot:hover {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-muted-foreground);
-  margin-bottom: -4px;
+  margin-bottom: 2px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.bracket-connectors {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding-top: 22px;
-}
-
-.bracket-connector-svg {
-  width: 44px;
-  height: 220px;
-  overflow: visible;
 }
 
 .bracket-match {

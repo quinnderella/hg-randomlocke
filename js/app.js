@@ -1628,10 +1628,26 @@
       </div>`;
   }
 
-  function renderBracketMatchCard(match, stageKey, placeholder1, placeholder2) {
+  function getEffectiveBracketPlayers(b) {
+    const w1 = b.semi1 && b.semi1.winner ? b.semi1.winner : null;
+    const l1 = w1 ? (w1 === b.semi1.p1 ? b.semi1.p2 : b.semi1.p1) : null;
+    const w2 = b.semi2 && b.semi2.winner ? b.semi2.winner : null;
+    const l2 = w2 ? (w2 === b.semi2.p1 ? b.semi2.p2 : b.semi2.p1) : null;
+
+    return {
+      finalP1: (b.final && b.final.p1) || w1 || null,
+      finalP2: (b.final && b.final.p2) || w2 || null,
+      thirdP1: (b.third && b.third.p1) || l1 || null,
+      thirdP2: (b.third && b.third.p2) || l2 || null,
+    };
+  }
+
+  function renderBracketMatchCard(match, stageKey, placeholder1, placeholder2, effP1, effP2) {
     if (!match) return "";
+    const p1 = effP1 !== undefined ? effP1 : match.p1;
+    const p2 = effP2 !== undefined ? effP2 : match.p2;
     const done = Boolean(match.winner);
-    const ready = Boolean(match.p1 && match.p2);
+    const ready = Boolean(p1 && p2);
     const stageCls = stageKey === "final" ? "is-final" : stageKey === "third" ? "is-third" : "";
     const pillCls = stageKey === "final" ? "final" : stageKey === "third" ? "third" : "";
     const stageLabel =
@@ -1641,21 +1657,20 @@
         ? "3er Lugar · 3° y 4°"
         : BRACKET_STAGE_LABELS[stageKey] || stageKey;
 
-    const btnHtml = ready
-      ? `<button type="button" class="btn ${done ? "" : "btn-gold"} btn-compact" data-action="edit-match" data-id="${escapeHtml(match.id)}">
-           ${done ? "Editar" : "Anotar resultado"}
-         </button>`
-      : `<span style="font-size:0.74rem;color:var(--color-muted-foreground)">Esperando semis</span>`;
+    const btnText = done ? "Editar" : ready ? "Anotar resultado" : "Elegir cruce";
+    const btnCls = !done && ready ? "btn-gold" : "";
 
     return `
       <div class="bracket-match ${stageCls} ${done ? "is-done" : ""}">
         <div class="bracket-match-top">
           <span class="bracket-stage-pill ${pillCls}">${stageLabel}</span>
-          ${btnHtml}
+          <button type="button" class="btn ${btnCls} btn-compact" data-action="edit-match" data-id="${escapeHtml(match.id)}">
+            ${btnText}
+          </button>
         </div>
         <div class="bracket-slots">
-          ${renderBracketSlotHtml(match.p1, match.score1, done && match.winner === match.p1, done && match.winner !== match.p1, placeholder1)}
-          ${renderBracketSlotHtml(match.p2, match.score2, done && match.winner === match.p2, done && match.winner !== match.p2, placeholder2)}
+          ${renderBracketSlotHtml(p1, match.score1, done && match.winner === p1, done && match.winner !== p1, placeholder1)}
+          ${renderBracketSlotHtml(p2, match.score2, done && match.winner === p2, done && match.winner !== p2, placeholder2)}
         </div>
       </div>`;
   }
@@ -1673,8 +1688,9 @@
 
     let bracketHtml = "";
     if (b.hasBracket) {
+      const eff = getEffectiveBracketPlayers(b);
       const champId = b.final && b.final.winner ? b.final.winner : null;
-      const runnerId = champId ? (champId === b.final.p1 ? b.final.p2 : b.final.p1) : null;
+      const runnerId = champId ? (champId === eff.finalP1 ? eff.finalP2 : eff.finalP1) : null;
       const thirdId = b.third && b.third.winner ? b.third.winner : null;
 
       let podiumHtml = "";
@@ -1710,25 +1726,36 @@
       }
 
       bracketHtml = `
-        <div class="bracket-board">
-          <div class="bracket-col">
-            <div class="bracket-col-head"><span>Semifinales</span><span>Al mejor de 1</span></div>
+        <div class="bracket-arena">
+          <div class="bracket-wing">
+            <div class="bracket-col-head"><span>Llave Izquierda</span><span>Bo1</span></div>
             ${renderBracketMatchCard(b.semi1, "semi1", "Jugador 1", "Jugador 2")}
-            ${renderBracketMatchCard(b.semi2, "semi2", "Jugador 3", "Jugador 4")}
           </div>
 
-          <div class="bracket-connectors" aria-hidden="true">
-            <svg class="bracket-connector-svg" viewBox="0 0 44 220" fill="none">
-              <path d="M0 44 H22 V104 H44" stroke="rgba(245,185,66,0.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M0 176 H22 V104" stroke="rgba(245,185,66,0.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="22" cy="104" r="3.5" fill="#f5b942"/>
+          <div class="bracket-arm" aria-hidden="true">
+            <svg class="bracket-arm-svg" viewBox="0 0 36 24" fill="none">
+              <path d="M0 12 H32" stroke="rgba(245,185,66,0.55)" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M27 7 L34 12 L27 17" stroke="#f5b942" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </div>
 
-          <div class="bracket-col">
-            <div class="bracket-col-head"><span>Final y 3er Lugar</span><span>Avance automático</span></div>
-            ${renderBracketMatchCard(b.final, "final", "Ganador Semifinal 1", "Ganador Semifinal 2")}
-            ${renderBracketMatchCard(b.third, "third", "Perdedor Semifinal 1", "Perdedor Semifinal 2")}
+          <div class="bracket-center-col">
+            <div class="bracket-col-head"><span>Campeonato · Post-${escapeHtml(gym.leader)}</span><span>Ganadores</span></div>
+            ${renderBracketMatchCard(b.final, "final", "Ganador Semifinal 1", "Ganador Semifinal 2", eff.finalP1, eff.finalP2)}
+            <div class="bracket-third-divider"><span>Perdedores de Semis</span></div>
+            ${renderBracketMatchCard(b.third, "third", "Perdedor Semifinal 1", "Perdedor Semifinal 2", eff.thirdP1, eff.thirdP2)}
+          </div>
+
+          <div class="bracket-arm" aria-hidden="true">
+            <svg class="bracket-arm-svg" viewBox="0 0 36 24" fill="none">
+              <path d="M36 12 H4" stroke="rgba(245,185,66,0.55)" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M9 7 L2 12 L9 17" stroke="#f5b942" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="bracket-wing">
+            <div class="bracket-col-head"><span>Llave Derecha</span><span>Bo1</span></div>
+            ${renderBracketMatchCard(b.semi2, "semi2", "Jugador 3", "Jugador 4")}
           </div>
         </div>
         ${podiumHtml}`;
@@ -1736,10 +1763,16 @@
       bracketHtml = `
         <div style="padding:26px 16px;text-align:center;color:var(--color-muted-foreground)">
           <div style="margin-bottom:12px">Todavía no hay llave creada para <strong style="color:var(--color-foreground)">Post-${escapeHtml(gym.leader)}</strong>.</div>
-          <button type="button" class="btn btn-gold btn-compact" data-action="shuffle-bracket">
-            ${ICONS.swords}
-            <span>Sortear Semifinales + Final + 3er Lugar</span>
-          </button>
+          <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-gold btn-compact" data-action="shuffle-bracket">
+              ${ICONS.swords}
+              <span>Sortear Semifinales</span>
+            </button>
+            <button type="button" class="btn btn-compact" data-action="create-empty-bracket">
+              ${ICONS.plus}
+              <span>Armar Cruces Manual</span>
+            </button>
+          </div>
         </div>`;
     }
 
@@ -1988,10 +2021,27 @@
     const p2 = document.getElementById("matchP2");
     p1.innerHTML = opts;
     p2.innerHTML = opts;
-    p1.value = existing && existing.p1 ? existing.p1 : "charlie";
-    p2.value = existing && existing.p2 ? existing.p2 : "kaqui";
-    p1.disabled = Boolean(existing);
-    p2.disabled = Boolean(existing);
+
+    let defP1 = existing && existing.p1 ? existing.p1 : null;
+    let defP2 = existing && existing.p2 ? existing.p2 : null;
+    if (existing && (existing.stage === "final" || existing.stage === "third")) {
+      const b = getBracketForGym(gymId);
+      const eff = getEffectiveBracketPlayers(b);
+      if (existing.stage === "final") {
+        defP1 = defP1 || eff.finalP1;
+        defP2 = defP2 || eff.finalP2;
+      } else {
+        defP1 = defP1 || eff.thirdP1;
+        defP2 = defP2 || eff.thirdP2;
+      }
+    }
+    p1.value = defP1 || "charlie";
+    p2.value = defP2 || (p1.value === "kaqui" ? "charlie" : "kaqui");
+    p1.disabled = false;
+    p2.disabled = false;
+
+    const pairBtn = document.getElementById("matchSavePairOnlyBtn");
+    if (pairBtn) pairBtn.hidden = !existing;
 
     document.getElementById("matchScore1").value = existing && existing.score1 !== null ? existing.score1 : 2;
     document.getElementById("matchScore2").value = existing && existing.score2 !== null ? existing.score2 : 0;
@@ -2190,6 +2240,39 @@
         document.getElementById("cloudRoomId").value = cfg.roomId || "hg-johto-locke";
         document.getElementById("cloudEnabled").checked = Boolean(cfg.enabled);
         openModal("cloudModal", actEl);
+      } else if (act === "create-empty-bracket") {
+        const gymId = ui.selectedPvpGym;
+        createOrResetBracket(gymId, [["berzek", "koke"], ["kaqui", "charlie"]]);
+        showToast("Llave armada. Haz clic en cada pelea para elegir los cruces o anotar resultados.");
+        commitState();
+      } else if (act === "save-match-pair-only") {
+        const errBox = document.getElementById("matchFormError");
+        const p1 = document.getElementById("matchP1").value;
+        const p2 = document.getElementById("matchP2").value;
+        if (p1 === p2) {
+          errBox.textContent = "Selecciona dos jugadores distintos para el cruce.";
+          errBox.className = "form-field full field-error";
+          errBox.hidden = false;
+          document.getElementById("matchP2").focus();
+          return;
+        }
+        errBox.hidden = true;
+        if (ui.editingMatchId) {
+          const m = (state.matches || []).find((x) => x.id === ui.editingMatchId);
+          if (m) {
+            m.p1 = p1;
+            m.p2 = p2;
+            m.score1 = null;
+            m.score2 = null;
+            m.winner = null;
+            m.updatedAt = Date.now();
+            if (m.stage === "semi1" || m.stage === "semi2") {
+              syncBracketFinals(m.milestoneId);
+            }
+          }
+        }
+        closeModal("matchModal");
+        commitState();
       } else if (act === "shuffle-bracket") {
         const gymId = ui.selectedPvpGym;
         const b = getBracketForGym(gymId);
@@ -2247,6 +2330,8 @@
       if (ui.editingMatchId) {
         const m = (state.matches || []).find((x) => x.id === ui.editingMatchId);
         if (m) {
+          m.p1 = p1;
+          m.p2 = p2;
           m.score1 = s1;
           m.score2 = s2;
           m.winner = winner;
