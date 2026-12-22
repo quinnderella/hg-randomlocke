@@ -1,6 +1,6 @@
 {
-  "version": "1.2.4",
+  "version": "1.2.5",
   "downloadUrl": "https://quinnderella.github.io/hg-randomlocke/downloads/HGLockeSync.exe",
-  "sha256": "8c18f126993858d65a7f5881ba3964e245f0f5a8a4562b1dff05a5c1654ab9c5",
-  "notes": "Sync RAM ultrarrapido (0.8s): detecta muertes a 0 HP en plena batalla al instante, huevos con pasos en vivo y capturas sin guardar."
+  "sha256": "62c48c20d8013b93fe320ec080ba3ee6eea90ad176f587eb61618a19e5669236",
+  "notes": "Fix definitivo de lecturas a mitad de frame en RAM (elimina por completo los falsos Pokemon corruptos cuando el juego actualiza un Huevo o equipo)."
 }

@@ -34,7 +34,7 @@ from sav_sync import (
     push_player_to_supabase,
 )
 
-APP_VERSION = "1.2.4"
+APP_VERSION = "1.2.5"
 APP_TITLE = f"HGLockeSync · melonDS · v{APP_VERSION}"
 DEFAULT_UPDATE_MANIFEST_URL = "https://quinnderella.github.io/hg-randomlocke/version.json"
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"

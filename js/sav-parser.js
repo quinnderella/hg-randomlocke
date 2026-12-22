@@ -125,10 +125,10 @@
     const sanity = readU16(buf, 4);
     const chk = readU16(buf, 6);
 
-    if (pv === 0 && chk === 0) return null;
+    if ((pv === 0 && chk === 0) || sanity !== 0) return null;
 
-    // Always try decrypting first so a 1-in-65536 ciphertext checksum collision
-    // is never mistaken for unencrypted data.
+    // SaveData (RAM and .sav) always stores PK4 encrypted at rest; never fall back
+    // to plaintext so mid-operation torn RAM reads are always rejected.
     const dec = new Uint8Array(buf);
     const sv = (pv >>> 13) & 31;
     cryptArray(dec, 8, SIZE_STORED, chk);
@@ -139,9 +139,6 @@
 
     if (calcPk4Checksum(dec) === chk) {
       return dec;
-    }
-    if (sanity === 0 && calcPk4Checksum(buf) === chk) {
-      return buf;
     }
     return null;
   }

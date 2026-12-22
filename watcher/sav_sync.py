@@ -141,11 +141,13 @@ def decrypt_pk4(raw: bytes) -> bytearray | None:
     pv = u32(buf, 0)
     sanity = u16(buf, 4)
     chk = u16(buf, 6)
-    if pv == 0 and chk == 0:
+    if (pv == 0 and chk == 0) or sanity != 0:
         return None
 
-    # SaveData (RAM and .sav) always stores PK4 encrypted; ALWAYS decrypt first so a
-    # 1-in-65536 ciphertext checksum collision is never mistaken for plaintext.
+    # SaveData (RAM and .sav) ALWAYS stores PK4 encrypted at rest.
+    # Never fall back to plaintext: a mid-operation torn RAM read while the game
+    # temporarily XOR-decrypts a shuffled block in-place still sums to chk and
+    # would otherwise decode shuffled garbage!
     dec = bytearray(buf)
     sv = (pv >> 13) & 31
     _crypt_array(dec, 8, SIZE_STORED, chk)
@@ -155,9 +157,6 @@ def decrypt_pk4(raw: bytes) -> bytearray | None:
 
     if _calc_pk4_checksum(dec) == chk:
         return dec
-
-    if sanity == 0 and _calc_pk4_checksum(buf) == chk:
-        return buf
     return None
 
 
