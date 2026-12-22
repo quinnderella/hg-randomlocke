@@ -1,6 +1,6 @@
 {
   "version": "1.2.0",
-  "downloadUrl": "https://github.com/quinnderella/hg-randomlocke/releases/latest/download/HGLockeSync.exe",
-  "sha256": "d031a038fab34815adf34370ca023c10d7bc8b5fd2a43bcfead63d341e76c55c",
-  "notes": "Proteccion anti-sobreescritura: ya no sube nada antes de elegir y confirmar tu nombre, y pide confirmacion antes de cambiar de jugador para no pisar la partida de un amigo."
+  "downloadUrl": "https://quinnderella.github.io/hg-randomlocke/downloads/HGLockeSync.exe",
+  "sha256": "036b17a1865def9b86d36e37345868164fe11fd57b414cbfdfd3213507024e35",
+  "notes": "Lectura en vivo desde la RAM de melonDS (sin guardar) + proteccion anti-sobreescritura + 10 vidas base."
 }
