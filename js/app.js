@@ -429,7 +429,7 @@
           slotsHtml.push(`
             <button type="button" class="poke-slot" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(mon.uid)}" aria-label="Ver detalles del Huevo Pokémon (${escapeHtml(stepTag)})">
               <div class="poke-sprite-wrap" style="--type-glow:rgba(253,230,138,0.28)">
-                <img class="pixel-sprite" src="assets/egg.png" width="44" height="36" alt="Huevo Pokémon">
+                <img class="pixel-sprite" src="assets/egg.png?v=2" width="42" height="42" alt="Huevo Pokémon">
               </div>
               <div class="poke-info">
                 <div class="poke-nick"><span>Huevo</span></div>
@@ -484,7 +484,7 @@
               const steps = typeof m.eggCycles === "number" ? `~${(m.eggCycles * 255).toLocaleString("es-CL")}p` : "Huevo";
               return `
                 <button type="button" class="picker-item" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(m.uid)}">
-                  <img class="pixel-sprite" src="assets/egg.png" width="30" height="25" loading="lazy" alt="Huevo Pokémon">
+                  <img class="pixel-sprite" src="assets/egg.png?v=2" width="28" height="28" loading="lazy" alt="Huevo Pokémon">
                   <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Huevo <small style="color:var(--color-muted-foreground)">${escapeHtml(steps)}</small></span>
                 </button>`;
             }
@@ -2036,7 +2036,7 @@
       document.getElementById("inspectBody").innerHTML = `
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
           <div class="poke-sprite-wrap" style="width:64px;height:64px;--type-glow:rgba(253,230,138,0.34)">
-            <img class="pixel-sprite" src="assets/egg.png" width="56" height="46" alt="Huevo Pokémon">
+            <img class="pixel-sprite" src="assets/egg.png?v=2" width="54" height="54" alt="Huevo Pokémon">
           </div>
           <div>
             <div style="font-size:1.08rem;font-weight:700">Huevo Misterioso</div>
