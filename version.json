@@ -1,6 +1,6 @@
 {
-  "version": "1.2.2",
+  "version": "1.2.3",
   "downloadUrl": "https://quinnderella.github.io/hg-randomlocke/downloads/HGLockeSync.exe",
-  "sha256": "aa545d80e818776ede566fc59fda7ec3cb444882f50463a7cad3e9c42bc392a6",
-  "notes": "Muestra los Huevos Pokemon en el equipo con pasos estimados restantes (sin spoilers) + fix colision PK4 + RAM en vivo."
+  "sha256": "de8daac2d92a58f0f1b2b3a7767b4fd8488ff91acc9e7419b8e3b0ae60e14f20",
+  "notes": "Fix lectura en vivo de RAM de melonDS cuando llevas un Huevo en el equipo (ahora actualiza capturas, huevos y muertes en Caja 18 al instante)."
 }

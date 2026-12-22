@@ -172,7 +172,7 @@ def parse_live_hgss_blocks(
     for slot in range(party_count):
         ofs = PARTY_OFS + slot * SIZE_PARTY
         mon = parse_pk4_entity(general[ofs : ofs + SIZE_PARTY], True, "team", f"p{slot}", gamedata)
-        if not mon or not (1 <= mon["speciesId"] <= 493):
+        if not mon or (not mon.get("isEgg") and not (1 <= mon["speciesId"] <= 493)):
             return None
         party.append(mon)
 
