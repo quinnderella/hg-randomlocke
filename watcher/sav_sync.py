@@ -144,16 +144,21 @@ def decrypt_pk4(raw: bytes) -> bytearray | None:
     if pv == 0 and chk == 0:
         return None
 
-    if not (sanity == 0 and _calc_pk4_checksum(buf) == chk):
-        sv = (pv >> 13) & 31
-        _crypt_array(buf, 8, SIZE_STORED, chk)
-        if len(buf) >= SIZE_PARTY:
-            _crypt_array(buf, SIZE_STORED, SIZE_PARTY, pv)
-        _unshuffle_blocks(buf, sv)
+    # SaveData (RAM and .sav) always stores PK4 encrypted; ALWAYS decrypt first so a
+    # 1-in-65536 ciphertext checksum collision is never mistaken for plaintext.
+    dec = bytearray(buf)
+    sv = (pv >> 13) & 31
+    _crypt_array(dec, 8, SIZE_STORED, chk)
+    if len(dec) >= SIZE_PARTY:
+        _crypt_array(dec, SIZE_STORED, SIZE_PARTY, pv)
+    _unshuffle_blocks(dec, sv)
 
-    if _calc_pk4_checksum(buf) != chk:
-        return None
-    return buf
+    if _calc_pk4_checksum(dec) == chk:
+        return dec
+
+    if sanity == 0 and _calc_pk4_checksum(buf) == chk:
+        return buf
+    return None
 
 
 def decode_gen4_string(buf: bytes | bytearray, start: int, byte_len: int, char_table: list[str]) -> str:

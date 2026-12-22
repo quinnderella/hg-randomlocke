@@ -127,20 +127,23 @@
 
     if (pv === 0 && chk === 0) return null;
 
-    // Check if already unencrypted
-    if (!(sanity === 0 && calcPk4Checksum(buf) === chk)) {
-      const sv = (pv >>> 13) & 31;
-      cryptArray(buf, 8, SIZE_STORED, chk);
-      if (buf.length >= SIZE_PARTY) {
-        cryptArray(buf, SIZE_STORED, SIZE_PARTY, pv);
-      }
-      unshuffleBlocks(buf, sv);
+    // Always try decrypting first so a 1-in-65536 ciphertext checksum collision
+    // is never mistaken for unencrypted data.
+    const dec = new Uint8Array(buf);
+    const sv = (pv >>> 13) & 31;
+    cryptArray(dec, 8, SIZE_STORED, chk);
+    if (dec.length >= SIZE_PARTY) {
+      cryptArray(dec, SIZE_STORED, SIZE_PARTY, pv);
     }
+    unshuffleBlocks(dec, sv);
 
-    if (calcPk4Checksum(buf) !== chk) {
-      return null;
+    if (calcPk4Checksum(dec) === chk) {
+      return dec;
     }
-    return buf;
+    if (sanity === 0 && calcPk4Checksum(buf) === chk) {
+      return buf;
+    }
+    return null;
   }
 
   function encryptPk4ForTest(plainBytes) {

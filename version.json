@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "downloadUrl": "https://quinnderella.github.io/hg-randomlocke/downloads/HGLockeSync.exe",
-  "sha256": "036b17a1865def9b86d36e37345868164fe11fd57b414cbfdfd3213507024e35",
-  "notes": "Lectura en vivo desde la RAM de melonDS (sin guardar) + proteccion anti-sobreescritura + 10 vidas base."
+  "sha256": "842cc324724922b80abdacd04c44722ee828053d5a3e889570e100324522ada8",
+  "notes": "Fix colision 1-en-65536 de desencriptado Gen 4 (evita que un huevo salga como Pokemon corrupto) + lectura RAM en vivo + proteccion anti-sobreescritura."
 }
