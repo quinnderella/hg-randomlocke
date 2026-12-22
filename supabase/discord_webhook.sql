@@ -186,6 +186,11 @@ begin
 
     if not (v_old_sync is null and v_new_count > 1) then
       for v_mon in select * from jsonb_array_elements(coalesce(v_new_p->'pokemon', '[]'::jsonb)) loop
+        -- Ignorar huevos sin eclosionar (asi no avisa #0 y celebra cuando nace!)
+        if coalesce((v_mon->>'isEgg')::boolean, false) or coalesce(v_mon->>'speciesId', '0') = '0' then
+          continue;
+        end if;
+
         v_mon_pid := coalesce(v_mon->>'pid', v_mon->>'uid');
         v_sp_id := coalesce(v_mon->>'speciesId', '0');
         v_sp_name := coalesce(v_species->>v_sp_id, '#' || v_sp_id);
@@ -202,6 +207,8 @@ begin
         select exists(
           select 1 from jsonb_array_elements(coalesce(v_old_p->'pokemon', '[]'::jsonb)) om
            where coalesce(om->>'pid', om->>'uid') = v_mon_pid
+             and not coalesce((om->>'isEgg')::boolean, false)
+             and coalesce(om->>'speciesId', '0') <> '0'
         ) into v_old_had_pid;
 
         select exists(

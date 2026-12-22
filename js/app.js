@@ -211,6 +211,14 @@
     setTimeout(() => el.remove(), 3500);
   }
 
+  function getEggStatusPhrase(cycles) {
+    const c = Number(cycles);
+    if (!Number.isFinite(c) || c <= 0) return "¡Se oyen sonidos! ¡Está a punto de abrirse!";
+    if (c <= 5) return "A veces se mueve. Debería abrirse pronto.";
+    if (c <= 10) return "¿Qué saldrá de esto? Aún le falta bastante tiempo.";
+    return "Parece que va a tardar mucho en abrirse.";
+  }
+
   function getStaticSpriteUrl(speciesId, shiny) {
     const sub = shiny ? "shiny/" : "";
     return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${sub}${speciesId}.png`;
@@ -414,6 +422,24 @@
         const mon = team[s];
         if (!mon) {
           slotsHtml.push(`<div class="poke-slot empty" aria-label="Espacio de equipo vacío">Vacío</div>`);
+        } else if (mon.isEgg) {
+          const cycles = typeof mon.eggCycles === "number" ? mon.eggCycles : null;
+          const steps = cycles !== null ? Math.max(0, cycles * 255) : null;
+          const stepTag = steps === null ? "Huevo" : cycles <= 1 ? "¡Casi abre!" : `~${steps.toLocaleString("es-CL")} pasos`;
+          slotsHtml.push(`
+            <button type="button" class="poke-slot" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(mon.uid)}" aria-label="Ver detalles del Huevo Pokémon (${escapeHtml(stepTag)})">
+              <div class="poke-sprite-wrap" style="--type-glow:rgba(253,230,138,0.28)">
+                <img class="pixel-sprite" src="assets/egg.png" width="44" height="36" alt="Huevo Pokémon">
+              </div>
+              <div class="poke-info">
+                <div class="poke-nick"><span>Huevo</span></div>
+                <div class="poke-sub">Huevo Misterioso</div>
+                <div class="poke-tags">
+                  <span class="lv-tag" style="background:rgba(245,185,66,0.18);color:#fde68a">${escapeHtml(stepTag)}</span>
+                </div>
+              </div>
+            </button>
+          `);
         } else {
           const sp = window.HG_DATA.pokemon[mon.speciesId] || { name: "???" };
           const hasHp = typeof mon.hpCurrent === "number" && mon.hpMax > 0;
@@ -454,6 +480,14 @@
         const list = drawerMode === "box" ? boxList : deadList;
         const items = list
           .map((m) => {
+            if (m.isEgg) {
+              const steps = typeof m.eggCycles === "number" ? `~${(m.eggCycles * 255).toLocaleString("es-CL")}p` : "Huevo";
+              return `
+                <button type="button" class="picker-item" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(m.uid)}">
+                  <img class="pixel-sprite" src="assets/egg.png" width="30" height="25" loading="lazy" alt="Huevo Pokémon">
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Huevo <small style="color:var(--color-muted-foreground)">${escapeHtml(steps)}</small></span>
+                </button>`;
+            }
             const sp = window.HG_DATA.pokemon[m.speciesId] || { name: "?" };
             return `
               <button type="button" class="picker-item ${drawerMode === "dead" ? "grave-sprite" : ""}" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(m.uid)}">
@@ -561,6 +595,7 @@
     }
 
     for (const mon of player.pokemon || []) {
+      if (mon.isEgg) continue;
       let nodeId = null;
       if (mon.metLocId && locIdToNode[mon.metLocId]) {
         nodeId = locIdToNode[mon.metLocId];
@@ -1992,6 +2027,45 @@
     const p = state.players[playerId];
     const mon = p && (p.pokemon || []).find((m) => m.uid === uid);
     if (!mon) return;
+
+    if (mon.isEgg) {
+      const cycles = typeof mon.eggCycles === "number" ? mon.eggCycles : null;
+      const steps = cycles !== null ? Math.max(0, cycles * 255) : null;
+      const halfSteps = steps !== null ? Math.round(steps / 2) : null;
+      document.getElementById("inspectTitle").textContent = `Huevo Pokémon (${p.name})`;
+      document.getElementById("inspectBody").innerHTML = `
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+          <div class="poke-sprite-wrap" style="width:64px;height:64px;--type-glow:rgba(253,230,138,0.34)">
+            <img class="pixel-sprite" src="assets/egg.png" width="56" height="46" alt="Huevo Pokémon">
+          </div>
+          <div>
+            <div style="font-size:1.08rem;font-weight:700">Huevo Misterioso</div>
+            <div style="font-size:0.84rem;color:var(--color-muted-foreground);margin-top:3px">Especie oculta hasta que nazca (sin spoilers)</div>
+          </div>
+        </div>
+        <div class="evo-box" style="margin-bottom:14px">
+          <div class="evo-box-head">
+            <span class="evo-box-title">ESTADO DEL HUEVO</span>
+            ${cycles !== null ? `<span class="route-status-pill ${cycles <= 5 ? "alive" : "open"}">${cycles} ciclo${cycles === 1 ? "" : "s"}</span>` : ""}
+          </div>
+          <div style="font-size:0.9rem;color:var(--color-foreground);font-style:italic;margin-bottom:8px">“${escapeHtml(getEggStatusPhrase(cycles))}”</div>
+          ${
+            steps !== null
+              ? `<div style="font-size:0.84rem;color:var(--color-muted-foreground);display:grid;gap:4px">
+                   <div><strong style="color:var(--color-foreground)">Pasos estimados:</strong> ~${steps.toLocaleString("es-CL")} pasos</div>
+                   <div><strong style="color:var(--color-foreground)">Con Cuerpo Llama / Escudo Magma:</strong> ~${halfSteps.toLocaleString("es-CL")} pasos</div>
+                 </div>`
+              : ""
+          }
+        </div>
+        <div style="font-size:0.86rem;color:var(--color-muted-foreground)">
+          ${mon.route ? `<div><strong style="color:var(--color-foreground)">Recibido en:</strong> ${escapeHtml(mon.route)}</div>` : ""}
+        </div>
+      `;
+      openModal("inspectModal", openerEl);
+      return;
+    }
+
     const d = window.HG_DATA;
     const sp = d.pokemon[mon.speciesId] || { name: "???" };
     const item = (mon.itemId && d.itemsEs[mon.itemId]) || "Ninguno";

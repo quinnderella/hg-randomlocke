@@ -1,6 +1,6 @@
 {
-  "version": "1.2.1",
+  "version": "1.2.2",
   "downloadUrl": "https://quinnderella.github.io/hg-randomlocke/downloads/HGLockeSync.exe",
-  "sha256": "842cc324724922b80abdacd04c44722ee828053d5a3e889570e100324522ada8",
-  "notes": "Fix colision 1-en-65536 de desencriptado Gen 4 (evita que un huevo salga como Pokemon corrupto) + lectura RAM en vivo + proteccion anti-sobreescritura."
+  "sha256": "aa545d80e818776ede566fc59fda7ec3cb444882f50463a7cad3e9c42bc392a6",
+  "notes": "Muestra los Huevos Pokemon en el equipo con pasos estimados restantes (sin spoilers) + fix colision PK4 + RAM en vivo."
 }

@@ -55,6 +55,7 @@
   }
 
   function formatSingleMon(mon, options) {
+    if (!mon || mon.isEgg) return "";
     const d = window.HG_DATA;
     const opts = options || {};
     const sp = d.pokemon[mon.speciesId];

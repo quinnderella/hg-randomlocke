@@ -230,7 +230,31 @@ def parse_pk4_entity(
     iv32 = u32(dec, 0x38)
     is_egg = ((iv32 >> 30) & 1) == 1
     if is_egg:
-        return None
+        pid = u32(dec, 0x00)
+        egg_cycles = dec[0x14]
+        met_loc_ext = u16(dec, 0x46)
+        met_loc_dp = u16(dec, 0x80)
+        met_loc_id = met_loc_ext or met_loc_dp
+        route_name = gamedata.get("locationsEs", {}).get(str(met_loc_id), "")
+        return {
+            "uid": f"pk4_{pid:08x}_egg_{tag}",
+            "pid": pid,
+            "speciesId": 0,
+            "isEgg": True,
+            "eggCycles": egg_cycles,
+            "eggSteps": egg_cycles * 255,
+            "nickname": "Huevo",
+            "level": 0,
+            "shiny": False,
+            "gender": "N",
+            "natureId": None,
+            "abilityId": 0,
+            "itemId": 0,
+            "moves": [],
+            "metLocId": met_loc_id,
+            "route": route_name,
+            "status": status,
+        }
 
     p_meta = gamedata["pokemon"][species]
     char_table = gamedata["gen4Chars"]

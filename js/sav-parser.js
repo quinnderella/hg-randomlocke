@@ -220,9 +220,35 @@
 
     const iv32 = readU32(dec, 0x38);
     const isEgg = ((iv32 >>> 30) & 1) === 1;
-    if (isEgg) return null;
-
     const data = window.HG_DATA;
+    if (isEgg) {
+      const pid = readU32(dec, 0x00);
+      const eggCycles = dec[0x14];
+      const metLocExt = readU16(dec, 0x46);
+      const metLocDp = readU16(dec, 0x80);
+      const metLocId = metLocExt || metLocDp;
+      const routeName = (data && data.locationsEs && data.locationsEs[String(metLocId)]) || "";
+      return {
+        uid: `pk4_${pid.toString(16).padStart(8, "0")}_egg_${slotInfo.tag}`,
+        pid,
+        speciesId: 0,
+        isEgg: true,
+        eggCycles,
+        eggSteps: eggCycles * 255,
+        nickname: "Huevo",
+        level: 0,
+        shiny: false,
+        gender: "N",
+        natureId: null,
+        abilityId: 0,
+        itemId: 0,
+        moves: [],
+        metLocId,
+        route: routeName,
+        status: slotInfo.status,
+      };
+    }
+
     const pMeta = data && data.pokemon[species];
 
     const pid = readU32(dec, 0x00);

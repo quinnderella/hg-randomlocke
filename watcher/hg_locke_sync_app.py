@@ -34,7 +34,7 @@ from sav_sync import (
     push_player_to_supabase,
 )
 
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 APP_TITLE = f"HGLockeSync · melonDS · v{APP_VERSION}"
 DEFAULT_UPDATE_MANIFEST_URL = "https://quinnderella.github.io/hg-randomlocke/version.json"
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -328,6 +328,8 @@ def compute_snapshot_fingerprint(parsed: dict[str, Any]) -> str:
             (
                 m.get("pid"),
                 m.get("speciesId"),
+                m.get("isEgg"),
+                m.get("eggCycles"),
                 m.get("nickname"),
                 m.get("level"),
                 m.get("hpCurrent"),
@@ -1143,7 +1145,7 @@ class HGLockeSyncApp:
                     if not self.confirmed_player or self.confirmed_player != self.player_var.get().strip():
                         # Show local preview only — NEVER push until the player explicitly confirms who they are!
                         lives_left = max(0, 10 - len(parsed["dead"]))
-                        team_names = ", ".join(f"{m['nickname']} (Nv.{m['level']})" for m in parsed["party"]) or "Sin equipo"
+                        team_names = ", ".join("🥚 Huevo" if m.get("isEgg") else f"{m['nickname']} (Nv.{m['level']})" for m in parsed["party"]) or "Sin equipo"
                         sel = self.player_var.get().strip()
                         hint = (
                             f"⚠️ Vista previa local ({src_label}) · Presiona 'Confirmar y Sync' como {PLAYER_DEFAULTS[sel]['name']} para subir."
@@ -1169,7 +1171,7 @@ class HGLockeSyncApp:
     def _publish_parsed(self, parsed: dict[str, Any], fp: str, src_label: str) -> None:
         player_id = self.player_var.get()
         lives_left = max(0, 10 - len(parsed["dead"]))
-        team_names = ", ".join(f"{m['nickname']} (Nv.{m['level']})" for m in parsed["party"]) or "Sin equipo"
+        team_names = ", ".join("🥚 Huevo" if m.get("isEgg") else f"{m['nickname']} (Nv.{m['level']})" for m in parsed["party"]) or "Sin equipo"
 
         sb_url = self.url_var.get().strip()
         sb_key = self.key_var.get().strip()
