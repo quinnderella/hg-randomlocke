@@ -236,13 +236,19 @@
     return `https://play.pokemonshowdown.com/sprites/trainers/${avatarId || "ethan"}.png`;
   }
 
+  function isMonFallen(m) {
+    if (!m || m.isEgg) return false;
+    if (m.status === "dead") return true;
+    return m.status === "team" && m.hpCurrent === 0 && typeof m.hpMax === "number" && m.hpMax > 0;
+  }
+
   function getPlayerLives(player) {
     const baseLives = Number((state.settings && state.settings.maxLives) || 10);
     const pvpBonus = (state.matches || []).filter(
       (m) => m && m.stage === "final" && m.winner === player.id
     ).length;
     const maxLives = baseLives + pvpBonus;
-    const deaths = (player.pokemon || []).filter((p) => p.status === "dead").length;
+    const deaths = (player.pokemon || []).filter((p) => isMonFallen(p)).length;
     const adjust = Number((state.lifeAdjust && state.lifeAdjust[player.id]) || 0);
     const current = Math.max(0, Math.min(maxLives, maxLives - deaths + adjust));
     return { current, maxLives, baseLives, pvpBonus, deaths, adjust };
@@ -443,20 +449,21 @@
         } else {
           const sp = window.HG_DATA.pokemon[mon.speciesId] || { name: "???" };
           const hasHp = typeof mon.hpCurrent === "number" && mon.hpMax > 0;
+          const isFainted = hasHp && mon.hpCurrent === 0;
           const hpPct = hasHp ? Math.max(0, Math.min(100, Math.round((mon.hpCurrent / mon.hpMax) * 100))) : null;
           const hpColor = hpPct === null ? "#34d399" : hpPct <= 25 ? "#f87171" : hpPct <= 55 ? "#fbbf24" : "#34d399";
 
           slotsHtml.push(`
-            <button type="button" class="poke-slot" data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(mon.uid)}" aria-label="Ver detalles de ${escapeHtml(cleanNick(mon.nickname))} (${escapeHtml(sp.name)} nivel ${mon.level})">
-              <div class="poke-sprite-wrap" style="--type-glow:${getPrimaryTypeGlow(mon.speciesId)}">
-                <img class="pixel-sprite" src="${getSpriteUrl(mon.speciesId, mon.shiny)}" onerror="this.onerror=null;this.src='${getStaticSpriteUrl(mon.speciesId, mon.shiny)}'" width="44" height="44" alt="${escapeHtml(sp.name)}">
+            <button type="button" class="poke-slot" ${isFainted ? 'style="border-color:rgba(248,113,113,0.55)"' : ""} data-action="inspect-mon" data-player="${pid}" data-uid="${escapeHtml(mon.uid)}" aria-label="Ver detalles de ${escapeHtml(cleanNick(mon.nickname))} (${escapeHtml(sp.name)} nivel ${mon.level}${isFainted ? ", caído 0 HP" : ""})">
+              <div class="poke-sprite-wrap" style="--type-glow:${isFainted ? "rgba(248,113,113,0.28)" : getPrimaryTypeGlow(mon.speciesId)}">
+                <img class="pixel-sprite ${isFainted ? "grave-sprite" : ""}" src="${getSpriteUrl(mon.speciesId, mon.shiny)}" onerror="this.onerror=null;this.src='${getStaticSpriteUrl(mon.speciesId, mon.shiny)}'" width="44" height="44" alt="${escapeHtml(sp.name)}">
               </div>
               <div class="poke-info">
                 <div class="poke-nick">
                   ${mon.shiny ? `<span class="shiny-star" title="Shiny">${ICONS.sparkle}</span>` : ""}
                   <span>${escapeHtml(cleanNick(mon.nickname))}</span>
                 </div>
-                <div class="poke-sub">${escapeHtml(sp.name)}</div>
+                <div class="poke-sub">${escapeHtml(sp.name)}${isFainted ? ` · <strong style="color:#fca5a5">0 HP · CAÍDO</strong>` : ""}</div>
                 <div class="poke-tags">
                   <span class="lv-tag">Nv.${mon.level}</span>
                   ${renderTypeBadges(mon.speciesId)}

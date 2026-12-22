@@ -85,6 +85,36 @@ set webhook_url = excluded.webhook_url,
     dashboard_url = excluded.dashboard_url,
     updated_at = now();
 
+create table if not exists private.discord_announced_deaths (
+  room_id text not null,
+  player_id text not null,
+  mon_pid text not null,
+  announced_at timestamptz not null default now(),
+  primary key (room_id, player_id, mon_pid)
+);
+revoke all on table private.discord_announced_deaths from public, anon, authenticated;
+
+-- Registrar caidos ya existentes para no repetir alertas viejas al reinstalar el trigger
+insert into private.discord_announced_deaths (room_id, player_id, mon_pid)
+select
+  r.room_id,
+  p.key as player_id,
+  coalesce(m->>'pid', m->>'uid') as mon_pid
+from public.locke_rooms r,
+     jsonb_each(coalesce(r.state->'players', '{{}}'::jsonb)) p,
+     jsonb_array_elements(coalesce(p.value->'pokemon', '[]'::jsonb)) m
+where coalesce(m->>'pid', m->>'uid') is not null
+  and not coalesce((m->>'isEgg')::boolean, false)
+  and (
+    (m->>'status') = 'dead'
+    or (
+      (m->>'status') = 'team'
+      and coalesce((m->>'hpCurrent')::int, 1) = 0
+      and coalesce((m->>'hpMax')::int, 0) > 0
+    )
+  )
+on conflict do nothing;
+
 create or replace function private.clean_gen4_nick(raw_nick text)
 returns text
 language sql
@@ -133,6 +163,8 @@ declare
   v_shiny boolean;
   v_old_had_pid boolean;
   v_old_was_dead boolean;
+  v_is_dead_now boolean;
+  v_already_announced boolean;
   v_badge text;
   v_gym jsonb;
   v_new_count int;
@@ -206,7 +238,15 @@ begin
     select count(*)
       into v_dead_cnt
       from jsonb_array_elements(coalesce(v_new_p->'pokemon', '[]'::jsonb)) m
-     where m->>'status' = 'dead';
+     where not coalesce((m->>'isEgg')::boolean, false)
+       and (
+         (m->>'status') = 'dead'
+         or (
+           (m->>'status') = 'team'
+           and coalesce((m->>'hpCurrent')::int, 1) = 0
+           and coalesce((m->>'hpMax')::int, 0) > 0
+         )
+       );
 
     v_lives_left := greatest(0, least(v_max_lives, v_max_lives - v_dead_cnt + v_new_adj));
 
@@ -271,26 +311,56 @@ begin
         select exists(
           select 1 from jsonb_array_elements(coalesce(v_old_p->'pokemon', '[]'::jsonb)) om
            where coalesce(om->>'pid', om->>'uid') = v_mon_pid
-             and om->>'status' = 'dead'
+             and (
+               om->>'status' = 'dead'
+               or (
+                 om->>'status' = 'team'
+                 and coalesce((om->>'hpCurrent')::int, 1) = 0
+                 and coalesce((om->>'hpMax')::int, 0) > 0
+               )
+             )
         ) into v_old_was_dead;
 
-        -- 2a) Caído en Caja 18
-        if (v_mon->>'status') = 'dead' and not v_old_was_dead then
-          v_dead_new_cnt := v_dead_new_cnt + 1;
-          v_dead_lines := v_dead_lines || format(
-            '%s• **%s** (%s · Nv.%s)%s',
-            case when v_dead_new_cnt > 1 then E'\\n' else '' end,
-            v_nick, v_sp_name, v_lv_int,
-            case when v_route is not null then format(' — *%s*', v_route) else '' end
-          );
-          if v_lv_int > v_dead_top_lv then
-            v_dead_top_lv := v_lv_int;
-            v_dead_top_sprite := v_sprite;
+        v_is_dead_now := (
+          (v_mon->>'status') = 'dead'
+          or (
+            (v_mon->>'status') = 'team'
+            and coalesce((v_mon->>'hpCurrent')::int, 1) = 0
+            and coalesce((v_mon->>'hpMax')::int, 0) > 0
+          )
+        );
+
+        -- 2a) Caido en batalla (0 HP al instante) o en Caja 18 (sin duplicar alerta)
+        if v_is_dead_now and not v_old_was_dead then
+          select exists(
+            select 1
+              from private.discord_announced_deaths d
+             where d.room_id = NEW.room_id
+               and d.player_id = v_pid
+               and d.mon_pid = v_mon_pid
+          ) into v_already_announced;
+
+          if not v_already_announced then
+            insert into private.discord_announced_deaths (room_id, player_id, mon_pid)
+            values (NEW.room_id, v_pid, v_mon_pid)
+            on conflict do nothing;
+
+            v_dead_new_cnt := v_dead_new_cnt + 1;
+            v_dead_lines := v_dead_lines || format(
+              '%s• **%s** (%s · Nv.%s)%s',
+              case when v_dead_new_cnt > 1 then E'\\n' else '' end,
+              v_nick, v_sp_name, v_lv_int,
+              case when v_route is not null then format(' — *%s*', v_route) else '' end
+            );
+            if v_lv_int > v_dead_top_lv then
+              v_dead_top_lv := v_lv_int;
+              v_dead_top_sprite := v_sprite;
+            end if;
+            v_dead_single_nick := v_nick;
+            v_dead_single_sp := v_sp_name;
+            v_dead_single_lv := v_lv_int;
+            v_dead_single_route := v_route;
           end if;
-          v_dead_single_nick := v_nick;
-          v_dead_single_sp := v_sp_name;
-          v_dead_single_lv := v_lv_int;
-          v_dead_single_route := v_route;
 
         -- 2b) Nueva captura de ruta (o starter / shiny)
         elsif not v_old_had_pid then

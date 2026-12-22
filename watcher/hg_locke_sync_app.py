@@ -34,7 +34,7 @@ from sav_sync import (
     push_player_to_supabase,
 )
 
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.2.4"
 APP_TITLE = f"HGLockeSync · melonDS · v{APP_VERSION}"
 DEFAULT_UPDATE_MANIFEST_URL = "https://quinnderella.github.io/hg-randomlocke/version.json"
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -434,7 +434,7 @@ def run_headless_background_daemon() -> None:
                 try:
                     fp = compute_snapshot_fingerprint(parsed)
                     now_ts = time.time()
-                    if fp != last_fp and (now_ts - last_push_ts >= 2.0 or not from_ram):
+                    if fp != last_fp and (now_ts - last_push_ts >= 1.0 or not from_ram):
                         try_write_local_bridge(player_id, parsed)
                         sb_url = str(cfg.get("supabaseUrl") or "").strip()
                         sb_key = str(cfg.get("supabaseAnonKey") or "").strip()
@@ -446,7 +446,7 @@ def run_headless_background_daemon() -> None:
                 except Exception:
                     pass
 
-            for _ in range(15):
+            for _ in range(8):
                 if stop_flag.exists():
                     return
                 time.sleep(0.1)
@@ -1160,13 +1160,13 @@ class HGLockeSyncApp:
                                 f"Equipo: {tn}"
                             ),
                         )
-                    elif fp != self.last_fp and (now_ts - self.last_push_ts >= 2.0 or not from_ram):
+                    elif fp != self.last_fp and (now_ts - self.last_push_ts >= 1.0 or not from_ram):
                         self._publish_parsed(parsed, fp, src_label)
                 except Exception as exc:
                     self.root.after(0, lambda msg=str(exc): self.status_var.set(f"⚠️ Error sincronizando: {msg}"))
 
             self.root.after(0, self._refresh_bg_status_badge)
-            time.sleep(1.5)
+            time.sleep(0.8)
 
     def _publish_parsed(self, parsed: dict[str, Any], fp: str, src_label: str) -> None:
         player_id = self.player_var.get()
